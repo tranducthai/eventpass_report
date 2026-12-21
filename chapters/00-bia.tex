@@ -1,0 +1,39 @@
+\documentclass[../main.tex]{subfiles}
+\begin{document}
+
+% =================== BÌA CHÍNH ===================
+\thispagestyle{empty}
+\begin{tikzpicture}[remember picture,overlay]
+  \draw[line width=2pt]
+    ($(current page.north west)+(2.6cm,-1.5cm)$) rectangle ($(current page.south east)+(-1.6cm,1.5cm)$);
+  \draw[line width=0.6pt]
+    ($(current page.north west)+(2.75cm,-1.65cm)$) rectangle ($(current page.south east)+(-1.75cm,1.65cm)$);
+\end{tikzpicture}
+\begin{center}
+{\fontsize{15}{18}\selectfont\bfseries ĐẠI HỌC BÁCH KHOA HÀ NỘI\par}
+\vspace{1cm}
+\IfFileExists{figures/logo.jpg}
+  {\includegraphics[width=2.8cm]{figures/logo.jpg}}
+  {\can{logo: figures/logo.jpg}}
+\par\vspace{1.4cm}
+{\fontsize{26}{30}\selectfont\bfseries \TITLE\par}
+\vspace{1.2cm}
+{\fontsize{17}{24}\selectfont\bfseries \tendetai\par}
+\vspace{1.8cm}
+{\fontsize{15}{18}\selectfont\bfseries \AUTHOR\par}
+\vspace{2pt}
+{Thai.Td235215@sis.hust.edu.vn\par}
+\vspace{6pt}
+{\bfseries Ngành: Khoa học máy tính\par}
+\vfill
+\begin{tabular}{@{}ll@{}}
+\textbf{Giảng viên hướng dẫn:} & Tiến sĩ Nguyễn Bá Ngọc \\[2pt]
+\textbf{Khoa:} & Khoa học máy tính \\
+\textbf{Trường:} & Công nghệ Thông tin và Truyền thông
+\end{tabular}
+\par\vspace{1.4cm}
+{\bfseries HÀ NỘI, 12/2026\par}
+\end{center}
+\clearpage
+
+\end{document}

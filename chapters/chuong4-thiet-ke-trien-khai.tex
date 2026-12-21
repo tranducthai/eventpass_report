@@ -1,0 +1,655 @@
+\documentclass[../main.tex]{subfiles}
+\begin{document}
+
+\chapter{PHÂN TÍCH THIẾT KẾ, TRIỂN KHAI VÀ ĐÁNH GIÁ HỆ THỐNG}\label{chap:4}
+
+Chương~\ref{chap:3} đã giới thiệu các công nghệ được sử dụng. Chương này trình bày cách các công nghệ đó được kết hợp để xây dựng hệ thống: từ lựa chọn kiến trúc và thiết kế tổng quan (mục~\ref{sec:4.1}), thiết kế chi tiết giao diện, lớp, cơ sở dữ liệu và giao tiếp giữa các dịch vụ (mục~\ref{sec:4.2}), kết quả xây dựng ứng dụng (mục~\ref{sec:4.3}), tới kiểm thử (mục~\ref{sec:4.4}) và triển khai (mục~\ref{sec:4.5}).
+
+\section{Thiết kế kiến trúc}\label{sec:4.1}
+
+\subsection{Lựa chọn kiến trúc phần mềm}\label{sec:4.1.1}
+
+Như đã phân tích ở Chương~\ref{chap:3}, hệ thống được xây dựng theo kiến trúc microservice. Việc phân chia dịch vụ dựa trên các miền nghiệp vụ (bounded context) đã xác định ở Chương~\ref{chap:2}: người dùng, sự kiện, đặt vé, thanh toán, vé điện tử và thông báo. Mỗi miền có dữ liệu riêng, có tốc độ thay đổi riêng và có đặc điểm tải riêng – ví dụ dịch vụ sự kiện chịu phần lớn tải đọc (duyệt, tìm kiếm, xem sơ đồ ghế), còn dịch vụ đặt vé chịu tải ghi đột biến khi mở bán.
+
+Kiến trúc tổng thể kết hợp ba mẫu kiến trúc:
+
+\begin{itemize}
+  \item \textbf{API Gateway:} một điểm vào duy nhất cho mọi yêu cầu từ giao diện. Gateway xác thực JWT, kiểm tra phiên còn hiệu lực, giới hạn tần suất, rồi chuyển tiếp yêu cầu tới dịch vụ tương ứng theo tiền tố đường dẫn (\code{/\allowbreak{}user}, \code{/\allowbreak{}event}, \code{/\allowbreak{}booking}, \code{/\allowbreak{}payment}, \code{/\allowbreak{}ticket}, \code{/\allowbreak{}notification}). Gateway là \textbf{ranh giới tin cậy duy nhất}: nó truyền danh tính đã xác thực xuống các dịch vụ qua header \code{X-{}\allowbreak{}User-{}\allowbreak{}Id}, \code{X-{}\allowbreak{}User-{}\allowbreak{}Role}; các dịch vụ phía sau không tự xác thực lại token.
+  \item \textbf{Kiến trúc hướng sự kiện:} các bước xảy ra sau một hành động chính được nối với nhau qua RabbitMQ theo mẫu Saga kiểu biên đạo – không có dịch vụ trung tâm điều phối, mỗi dịch vụ tự lắng nghe sự kiện và tự quyết định bước tiếp theo.
+  \item \textbf{Kiến trúc phân lớp trong mỗi dịch vụ:} mỗi dịch vụ NestJS được chia thành lớp \textit{controller} (nhận yêu cầu HTTP, kiểm tra dữ liệu vào bằng DTO), lớp \textit{service} (logic nghiệp vụ), lớp truy cập dữ liệu (Prisma client) và các lớp \textit{client} gọi dịch vụ khác, cùng các \textit{consumer} nhận thông điệp từ RabbitMQ.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=1.00\linewidth]{figures/hinh-4-1.png}
+\caption{Kiến trúc phân lớp bên trong một dịch vụ}\label{fig:4.1}
+\end{figure}
+
+\subsection{Thiết kế tổng quan}\label{sec:4.1.2}
+
+Hình~\ref{fig:4.2} thể hiện kiến trúc tổng quan của hệ thống thông qua luồng mua vé – luồng nghiệp vụ quan trọng nhất. Các số trên hình là thứ tự các bước:
+
+\begin{itemize}
+  \item Khách chọn ghế (hoặc số lượng vé) trên trang web.
+  \item Trang web gọi API qua API Gateway. Gateway kiểm tra khách đã đăng nhập rồi chuyển yêu cầu tới dịch vụ phụ trách; mọi yêu cầu từ bên ngoài đều phải đi qua cổng này.
+  \item booking-service nhận yêu cầu giữ vé và tạo đơn hàng chờ thanh toán.
+  \item booking-service gọi event-service để giữ các ghế trong 10 phút. Nếu một ghế đã bị người khác giữ thì không ghế nào được giữ.
+  \item Khách chọn phương thức thanh toán. payment-service gọi booking-service để kiểm tra đơn còn hiệu lực (booking-service gia hạn giữ ghế trong lúc chờ thanh toán), rồi tạo giao dịch và trả về mã VietQR hoặc liên kết sang PayPal.
+  \item Khách trả tiền tại cổng thanh toán.
+  \item Cổng thanh toán báo kết quả về payment-service (webhook), cũng đi qua API Gateway.
+  \item payment-service báo cho booking-service rằng đơn đã được thanh toán; booking-service gọi event-service để chốt các ghế sang trạng thái đã bán.
+  \item booking-service báo cho ticket-service phát hành vé điện tử có mã QR ký số.
+  \item ticket-service báo cho notification-service rằng vé đã được phát hành.
+  \item notification-service gửi email kèm vé cho khách.
+\end{itemize}
+
+Các bước 8–10 (nét đứt) là báo tin bất đồng bộ: bên gửi không chờ bên nhận xử lý xong, nhờ vậy khách không phải chờ cả chuỗi phát hành vé và gửi email. Cơ chế cụ thể của các bước này được trình bày ở Mục~\ref{sec:4.2.4}. Để hình dễ đọc, hình chỉ vẽ các dịch vụ tham gia luồng mua vé; user-service (tài khoản, đăng nhập) và các thành phần hạ tầng như Redis, RabbitMQ được lược bỏ. Mỗi dịch vụ có cơ sở dữ liệu PostgreSQL riêng.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=1.00\linewidth]{figures/hinh-4-2.png}
+\caption{Kiến trúc tổng quan của hệ thống}\label{fig:4.2}
+\end{figure}
+
+Trách nhiệm và dữ liệu của từng dịch vụ được mô tả trong Bảng~\ref{tab:4.1}.
+
+{\small
+\begin{longtable}{|L{\dimexpr 0.2010\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.4106\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.3884\linewidth-2\tabcolsep-\arrayrulewidth\relax}|}
+\caption{Trách nhiệm và dữ liệu sở hữu của các dịch vụ}\label{tab:4.1}\\
+\hline
+\textbf{Dịch vụ (cổng)} & \textbf{Trách nhiệm chính} & \textbf{Dữ liệu sở hữu} \\ \hline
+\endfirsthead
+\hline
+\textbf{Dịch vụ (cổng)} & \textbf{Trách nhiệm chính} & \textbf{Dữ liệu sở hữu} \\ \hline
+\endhead
+api-gateway (4000) & Điểm vào duy nhất; xác thực JWT và phiên; giới hạn tần suất; định tuyến & – (đọc phiên trên Redis) \\ \hline
+user-service (3001) & Đăng ký có xác thực email, đăng nhập (mật khẩu, Google qua Supabase Auth), phiên, refresh token, hồ sơ (mã hóa dữ liệu cá nhân), mời đối tác, quản lý người dùng, xóa và khôi phục tài khoản & User, Session, Signup\allowbreak{}Request, Partner\allowbreak{}Invite, Account\allowbreak{}Restore\allowbreak{}Token… \\ \hline
+event-\allowbreak{}service (3002) & Sự kiện, danh mục, suất diễn, hạng vé, sơ đồ ghế, giữ ghế/tồn kho, nghệ sĩ, hội viên, yêu thích, gợi ý, phòng chờ, hủy/dời sự kiện & Event, Showtime, TicketType, SeatMap, SeatZone, Seat, Artist… \\ \hline
+booking-\allowbreak{}service (3003) & Giữ vé, đơn hàng, hủy vé, danh sách người mua, thống kê doanh thu; tham gia Saga & Order, OrderItem \\ \hline
+payment-\allowbreak{}service (3004) & Tạo thanh toán qua các cổng, nhận webhook/IPN, đối soát định kỳ & Payment \\ \hline
+ticket-\allowbreak{}service (3005) & Phát hành vé, ký mã QR, soát vé, hủy vé, ký lại QR khi tài khoản bị xóa & Ticket \\* \hline
+notification-\allowbreak{}service (3006) & Gửi email; thông báo trong ứng dụng qua Socket.IO; nhắc lịch sự kiện & Notification \\* \hline
+\end{longtable}}
+
+Ngoài các bảng nghiệp vụ, mỗi dịch vụ có bảng \code{Processed\allowbreak{}Event} để chống xử lý lặp thông điệp (mục~\ref{sec:5.2}) và bảng \code{ActivityLog} ghi nhật ký hoạt động. Bảng nhật ký được bảo vệ bằng một trigger cơ sở dữ liệu từ chối mọi câu lệnh \code{UPDATE} và \code{DELETE}, nên mỗi dòng nhật ký đã ghi là bằng chứng không thể sửa.
+
+\subsection{Thiết kế chi tiết gói}\label{sec:4.1.3}
+
+Mã nguồn được tổ chức thành một monorepo quản lý bằng pnpm workspaces. Mỗi ứng dụng trong \code{apps/\allowbreak{}} hoàn toàn độc lập (có \code{package.\allowbreak{}json}, Dockerfile, lược đồ Prisma riêng); các thư viện dùng chung trong \code{libs/\allowbreak{}} được build trước và tham chiếu dưới dạng gói \code{workspace:\allowbreak{}*}.
+
+\Needspace{12cm}
+\begin{lstlisting}[]
+booking-ticket-system/
+|-- apps/
+|   |-- web/                   # React + Vite: 4 trang theo vai tro
+|   |-- api-gateway/           # xac thuc, dinh tuyen, gioi han tan suat
+|   |-- user-service/          # tai khoan, phien, doi tac
+|   |-- event-service/         # su kien, so do ghe, giu ghe, phong cho
+|   |-- booking-service/       # don hang, huy ve, thong ke, Saga
+|   |-- payment-service/       # cong thanh toan, webhook, doi soat
+|   |-- ticket-service/        # ve QR, soat ve
+|   `-- notification-service/  # email, thong bao Socket.IO
+|-- libs/
+|   |-- event-contracts/       # kieu thong diep RabbitMQ dung chung
+|   |-- email-templates/       # noi dung email theo tung loai
+|   `-- object-storage/        # client Supabase Storage
+|-- infra/                     # docker-compose (dev, prod), swarm, k6
+|-- .github/workflows/         # CI va tu dong trien khai
+`-- docs/spec/                 # tai lieu phan tich, thiet ke
+\end{lstlisting}
+
+Bên trong mỗi dịch vụ, mã nguồn được chia theo module nghiệp vụ. Hình~\ref{fig:4.3} minh họa cấu trúc gói của booking-service – dịch vụ có nhiều phụ thuộc nhất.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=1.00\linewidth]{figures/hinh-4-3.png}
+\caption{Biểu đồ gói của booking-service}\label{fig:4.3}
+\end{figure}
+
+Gói \code{cart} xử lý yêu cầu giữ vé; \code{orders} quản lý vòng đời đơn hàng, hủy vé và danh sách người mua của sự kiện; \code{stats} tính thống kê bán vé cho ban tổ chức và quản trị viên (ẩn số tiền với ban tổ chức); \code{sagas} chứa các consumer nhận \code{Payment\allowbreak{}Succeeded}, \code{PaymentFailed}, \code{TicketIssued} và \code{EventCanceled}; \code{holds-{}\allowbreak{}sweeper} là tác vụ định kỳ hủy các đơn quá hạn giữ vé. Các gói \code{*-{}\allowbreak{}client} gọi dịch vụ khác qua HTTP nội bộ có bộ ngắt mạch và header \code{X-{}\allowbreak{}Internal-{}\allowbreak{}Token}.
+
+\section{Thiết kế chi tiết}\label{sec:4.2}
+
+\subsection{Thiết kế giao diện}\label{sec:4.2.1}
+
+Giao diện được thiết kế theo hướng ưu tiên thiết bị di động (mobile-first) cho trang khách hàng và trang soát vé, và tối ưu cho màn hình rộng (từ 1366\ensuremath{\times}768) cho trang ban tổ chức và quản trị. Các nguyên tắc thiết kế thống nhất trên toàn hệ thống:
+
+\begin{itemize}
+  \item \textbf{Màu sắc:} một màu chủ đạo cho hành động chính (nút “Mua vé”, “Thanh toán”), màu xanh lá cho trạng thái thành công, màu đỏ cho lỗi và cảnh báo. Trên sơ đồ ghế, mỗi khu vực có một màu riêng; ghế đang được giữ và ghế đã bán hiển thị màu xám, ghế bị khóa có ký hiệu riêng.
+  \item \textbf{Phản hồi:} mọi thao tác ghi đều có trạng thái đang xử lý và thông báo kết quả; thông báo lỗi từ máy chủ có cấu trúc thống nhất \code{\{status\allowbreak{}Code,\allowbreak{} message,\allowbreak{} code\}} để giao diện hiển thị đúng ngữ cảnh.
+  \item \textbf{Thời gian:} trang thanh toán luôn hiển thị đồng hồ đếm ngược thời gian giữ vé và chặn thao tác khi hết giờ.
+  \item \textbf{Tách vai trò:} bốn trang độc lập với bố cục riêng: trang khách hàng có thanh điều hướng trên cùng; trang ban tổ chức và quản trị có thanh điều hướng bên trái; trang soát vé tối giản, chỉ gồm màn hình quét và lịch sử quét.
+  \item \textbf{Đa ngôn ngữ:} trang khách hàng có nút chọn ngôn ngữ (tiếng Việt, Anh, Trung, Nhật, Hàn) ở đầu và cuối trang. Dùng thư viện i18next theo kiểu gettext: câu tiếng Việt chính là khóa, các tệp \code{en.\allowbreak{}json}, \code{zh.\allowbreak{}json}, \code{ja.\allowbreak{}json}, \code{ko.\allowbreak{}json} ánh xạ sang ngôn ngữ khác; câu chưa được dịch hiển thị bằng tiếng Anh. Ngày tháng và giá tiền định dạng theo ngôn ngữ đã chọn. Kịch bản \code{i18n:\allowbreak{}check} chạy trong CI liệt kê các câu tiếng Việt chưa có bản dịch.
+  \item \textbf{Xuất dữ liệu:} các danh sách quản trị (sự kiện, nghệ sĩ, người dùng, người mua của một sự kiện) có nút xuất tệp CSV để mở bằng Excel.
+\end{itemize}
+
+\subsection{Thiết kế lớp}\label{sec:4.2.2}
+
+Bảng~\ref{tab:4.2} liệt kê các lớp quan trọng nhất trong luồng đặt vé và vai trò của chúng.
+
+{\small
+\begin{longtable}{|L{\dimexpr 0.2758\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.1447\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.5796\linewidth-2\tabcolsep-\arrayrulewidth\relax}|}
+\caption{Các lớp chính trong luồng đặt vé}\label{tab:4.2}\\
+\hline
+\textbf{Lớp} & \textbf{Dịch vụ} & \textbf{Trách nhiệm / phương thức chính} \\ \hline
+\endfirsthead
+\hline
+\textbf{Lớp} & \textbf{Dịch vụ} & \textbf{Trách nhiệm / phương thức chính} \\ \hline
+\endhead
+CartService & booking & \code{hold()}: kiểm tra phòng chờ, giới hạn vé mỗi tài khoản, CCCD; giữ ghế/tồn kho qua event-\allowbreak{}service; tạo \code{Order}; hoàn tác nếu một phần thất bại \\ \hline
+Orders\allowbreak{}Service & booking & \code{cancel()}, \code{cancel\allowbreak{}Ticket()}, \code{confirmFree()}, \code{eventBuyers()} \\ \hline
+Order\allowbreak{}Fulfillment\allowbreak{}Service & booking & \code{markPaid()}: xác nhận ghế, đơn sang \code{PAID}, phát \code{OrderPaid} \\ \hline
+Holds\allowbreak{}Sweeper\allowbreak{}Service & booking & Định kỳ hủy đơn \code{PENDING\_\allowbreak{}PAYMENT} quá hạn, nhả ghế/tồn kho \\ \hline
+Seat\allowbreak{}Lock\allowbreak{}Service & event & \code{try\allowbreak{}Acquire\allowbreak{}All()}, \code{release\allowbreak{}If\allowbreak{}Owner()}, \code{extend()} – thao tác Lua nguyên tử trên Redis \\ \hline
+HoldsService & event & Kết hợp khóa Redis với cập nhật trạng thái ghế trong PostgreSQL; \code{reserve\allowbreak{}Ticket\allowbreak{}Type()} trừ tồn kho có điều kiện \\ \hline
+Waiting\allowbreak{}Room\allowbreak{}Service & event & \code{join()}, \code{status()}, \code{leave()}, \code{complete\allowbreak{}Turn()}, \code{noteArrival()}, tác vụ \code{release()} cho vào theo số chỗ trống \\ \hline
+Payments\allowbreak{}Service & payment & \code{create()}, \code{handle\allowbreak{}Webhook()}, \code{apply\allowbreak{}Outcome()} – chuyển trạng thái chỉ tiến, phát \code{Payment\allowbreak{}Succeeded/\allowbreak{}Failed} \\ \hline
+\code{Payment\allowbreak{}Gateway} (interface) & payment & \code{build\allowbreak{}Payment\allowbreak{}Url()}, \code{verify\allowbreak{}Callback()}, \code{queryStatus()}; hiện thực: Mock, SePay, PayPal (đang dùng), VNPay, MoMo (có sẵn) \\ \hline
+Reconciliation\allowbreak{}Service & payment & Định kỳ hỏi cổng thanh toán trạng thái của các khoản \code{PENDING} quá lâu \\ \hline
+Order\allowbreak{}Paid\allowbreak{}Consumer & ticket & Nhận \code{OrderPaid}, phát hành vé và ký QR trong cùng giao dịch với \code{Processed\allowbreak{}Event} \\ \hline
+Tickets\allowbreak{}Service & ticket & \code{preview\allowbreak{}Check\allowbreak{}In()}, \code{checkIn()}, \code{cancel\allowbreak{}By\allowbreak{}Owner()}, \code{attendees()} \\ \hline
+Qr\allowbreak{}Signer\allowbreak{}Service & ticket & \code{sign()}, \code{verify()} – ký Ed25519, hỗ trợ định dạng cũ HMAC \\ \hline
+Rabbit\allowbreak{}Mq\allowbreak{}Service & mọi dịch vụ & \code{publish()}, \code{consume\textless{}T\textgreater{}()} kèm ghi \code{Processed\allowbreak{}Event} và chuyển DLQ khi lỗi \\ \hline
+Signup\allowbreak{}Service & user & \code{start()}: lưu tạm biểu mẫu, gửi liên kết xác nhận; \code{confirm()}: tạo tài khoản khi email được xác nhận \\ \hline
+PiiCipher & user & Mã hóa AES-256-GCM từng trường, chỉ mục mù HMAC cho số điện thoại (Mục~\ref{sec:5.6}) \\* \hline
+Account\allowbreak{}Deletion\allowbreak{}Service & user & Yêu cầu xóa, khôi phục, ẩn danh hóa tài khoản quá hạn 30 ngày \\* \hline
+\end{longtable}}
+
+Lớp trừu tượng cổng thanh toán là ví dụ tiêu biểu của nguyên tắc mở rộng mà không sửa đổi. Hình~\ref{fig:4.5} thể hiện quan hệ giữa \code{Payments\allowbreak{}Service}, giao diện \code{Payment\allowbreak{}Gateway} và các hiện thực. \code{Payment\allowbreak{}Gateway\allowbreak{}Resolver} chọn hiện thực theo phương thức thanh toán khách chọn và cấu hình \code{PAYMENT\_\allowbreak{}GATEWAY\_\allowbreak{}MODE}; thêm một cổng mới chỉ cần thêm một lớp hiện thực. Trang thanh toán hiện cung cấp hai phương thức: chuyển khoản ngân hàng qua mã VietQR (SePay) và PayPal (môi trường sandbox, thanh toán bằng USD theo tỉ giá cấu hình). Hai hiện thực VNPay và MoMo vẫn có sẵn và có thể bật lại mà không phải sửa luồng đặt vé.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=1.00\linewidth]{figures/hinh-4-5.png}
+\caption{Biểu đồ lớp của lớp trừu tượng cổng thanh toán}\label{fig:4.5}
+\end{figure}
+
+\subsection{Thiết kế cơ sở dữ liệu}\label{sec:4.2.3}
+
+Do áp dụng nguyên tắc Database per Service, hệ thống không có một sơ đồ thực thể liên kết chung: mỗi dịch vụ có lược đồ riêng, và tham chiếu tới dữ liệu của dịch vụ khác chỉ là một trường chuỗi chứa định danh (không có khóa ngoại ở tầng cơ sở dữ liệu). Khi cần dữ liệu của dịch vụ khác, một dịch vụ hoặc sao chép (denormalize) phần dữ liệu cần thiết tại thời điểm ghi, hoặc gọi API nội bộ của dịch vụ kia.
+
+Một quyết định thiết kế cốt lõi là \textbf{xử lý hai mô hình bán vé trong cùng một lược đồ}. Bảng \code{OrderItem} có hai trường tham chiếu tùy chọn: \code{ticketTypeId} (vé phổ thông) và \code{seatId} (vé chọn ghế); mỗi dòng chỉ điền đúng một trong hai. Nhờ đó toàn bộ luồng giữ vé, thanh toán và phát hành vé dùng chung một đường xử lý bất kể sự kiện thuộc mô hình nào. Trường \code{Order\allowbreak{}Item.\allowbreak{}price} lưu \textbf{giá tại thời điểm mua}, không đọc lại giá hiện tại của hạng vé, để việc ban tổ chức đổi giá sau này không làm sai lệch đơn đã bán.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=1.00\linewidth]{figures/hinh-4-6.png}
+\caption{Sơ đồ thực thể liên kết của event-service}\label{fig:4.6}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=1.00\linewidth]{figures/hinh-4-7.png}
+\caption{Các thực thể chính của luồng đặt vé (nét đứt: tham chiếu chỉ bằng định danh giữa các dịch vụ)}\label{fig:4.7}
+\end{figure}
+
+Bảng~\ref{tab:4.3} và Bảng~\ref{tab:4.4} mô tả chi tiết hai bảng quan trọng nhất.
+
+{\small
+\begin{longtable}{|L{\dimexpr 0.2349\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.2853\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.4798\linewidth-2\tabcolsep-\arrayrulewidth\relax}|}
+\caption{Mô tả bảng Seat và TicketType (event-service)}\label{tab:4.3}\\
+\hline
+\textbf{Trường} & \textbf{Kiểu} & \textbf{Mô tả} \\ \hline
+\endfirsthead
+\hline
+\textbf{Trường} & \textbf{Kiểu} & \textbf{Mô tả} \\ \hline
+\endhead
+\multicolumn{3}{|l|}{\textbf{Seat} – một ghế trên sơ đồ}\\ \hline
+id & UUID & Khóa chính \\ \hline
+zoneId & UUID (FK) & Khu vực chứa ghế; giá ghế lấy theo khu vực \\ \hline
+row, number & String & Nhãn hàng và số ghế hiển thị \\ \hline
+gridRow, gridCol & Int & Vị trí trên lưới sơ đồ \\ \hline
+status & AVAILABLE | HELD | BOOKED | BLOCKED & Bản chiếu (projection) trạng thái; nguồn sự thật cho trạng thái giữ là Redis \\ \hline
+\multicolumn{3}{|l|}{\textbf{TicketType} – một hạng vé phổ thông của một suất diễn}\\ \hline
+id, eventId, showtimeId & UUID & Khóa chính, sự kiện, suất diễn \\ \hline
+name, price & String, Decimal(12,2) & Tên và giá hạng vé \\ \hline
+quantity\allowbreak{}Total, quantitySold & Int & Tồn kho; trừ bằng \code{UPDATE .\allowbreak{}.\allowbreak{}.\allowbreak{} WHERE quantity\allowbreak{}Sold + n \textless{}=\allowbreak{} quantity\allowbreak{}Total} \\ \hline
+salesStart, salesEnd & DateTime & Thời gian mở/đóng bán \\* \hline
+minPerOrder, maxPerOrder & Int & Số vé tối thiểu/tối đa mỗi đơn \\* \hline
+\end{longtable}}
+
+{\small
+\begin{longtable}{|L{\dimexpr 0.3328\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.1875\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.4797\linewidth-2\tabcolsep-\arrayrulewidth\relax}|}
+\caption{Mô tả bảng Order (booking-service)}\label{tab:4.4}\\
+\hline
+\textbf{Trường} & \textbf{Kiểu} & \textbf{Mô tả} \\ \hline
+\endfirsthead
+\hline
+\textbf{Trường} & \textbf{Kiểu} & \textbf{Mô tả} \\ \hline
+\endhead
+id & UUID & Khóa chính \\ \hline
+userId, eventId & String & Tham chiếu chỉ bằng định danh tới user-\allowbreak{}service, event-\allowbreak{}service \\ \hline
+kind & TICKETS | MEMBERSHIP & Đơn mua vé hoặc mua gói hội viên (giá trị \code{RESALE} chỉ còn ở các đơn cũ của chức năng bán lại đã bị loại bỏ) \\ \hline
+status & OrderStatus & Trạng thái theo Hình~\ref{fig:2.8}(b) \\ \hline
+subtotal, member\allowbreak{}Discount\allowbreak{}Amount, totalAmount & Decimal(12,2) & Tiền trước giảm, giảm giá hội viên, tổng phải trả \\ \hline
+expiresAt & DateTime & Thời điểm hết hạn giữ vé (khớp TTL trên Redis) \\ \hline
+payment\allowbreak{}In\allowbreak{}Progress & Boolean & Đánh dấu khách đã bắt đầu thanh toán, tác vụ dọn dẹp sẽ bỏ qua \\* \hline
+holdReleased & Boolean & Chặn việc nhả tồn kho hai lần (lũy đẳng) \\* \hline
+\end{longtable}}
+
+\subsection{Thiết kế giao tiếp giữa các dịch vụ}\label{sec:4.2.4}
+
+\textbf{API công khai.} Toàn bộ hệ thống có khoảng 180 điểm cuối REST. Mỗi dịch vụ cung cấp tài liệu API tương tác bằng Swagger tại \code{/\allowbreak{}docs}. Lỗi được trả về theo một cấu trúc thống nhất. Bảng~\ref{tab:4.5} liệt kê một số điểm cuối tiêu biểu của luồng đặt vé.
+
+{\small
+\begin{longtable}{|L{\dimexpr 0.0993\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.3852\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.5155\linewidth-2\tabcolsep-\arrayrulewidth\relax}|}
+\caption{Một số API tiêu biểu (đi qua API Gateway)}\label{tab:4.5}\\
+\hline
+\textbf{Method} & \textbf{Đường dẫn} & \textbf{Mô tả} \\ \hline
+\endfirsthead
+\hline
+\textbf{Method} & \textbf{Đường dẫn} & \textbf{Mô tả} \\ \hline
+\endhead
+POST & /\allowbreak{}user/\allowbreak{}auth/\allowbreak{}register/\allowbreak{}start & Gửi biểu mẫu đăng ký, hệ thống gửi email xác nhận \\ \hline
+POST & /\allowbreak{}user/\allowbreak{}auth/\allowbreak{}register/\allowbreak{}verify & Xác nhận email, tạo tài khoản \\ \hline
+POST & /\allowbreak{}user/\allowbreak{}auth/\allowbreak{}login & Đăng nhập, trả access + refresh token; thu hồi phiên cũ \\ \hline
+POST & /\allowbreak{}user/\allowbreak{}auth/\allowbreak{}refresh & Xoay vòng refresh token; dùng lại token cũ sẽ thu hồi phiên \\ \hline
+GET & /\allowbreak{}event/\allowbreak{}events & Tìm kiếm, lọc sự kiện có phân trang \\ \hline
+GET & /\allowbreak{}event/\allowbreak{}events/:id/\allowbreak{}seat-\allowbreak{}map/\allowbreak{}state & Trạng thái từng ghế, khách hỏi định kỳ 2–3 giây \\ \hline
+POST & /\allowbreak{}booking/\allowbreak{}cart/\allowbreak{}hold & Giữ vé/ghế 10 phút, tạo đơn \code{PENDING\_\allowbreak{}PAYMENT} \\ \hline
+POST & /\allowbreak{}event/\allowbreak{}events/:id/\allowbreak{}waiting-\allowbreak{}room/\allowbreak{}join & Vào hàng phòng chờ (cần đăng nhập) \\ \hline
+POST & /\allowbreak{}payment/\allowbreak{}payments & Tạo thanh toán, trả URL cổng hoặc thông tin VietQR \\ \hline
+POST & /\allowbreak{}payment/\allowbreak{}payments/\allowbreak{}webhook/:provider & Webhook/IPN từ cổng thanh toán \\ \hline
+POST & /\allowbreak{}booking/\allowbreak{}orders/\allowbreak{}tickets/:ticket\allowbreak{}Id/\allowbreak{}cancel & Chủ vé hủy vé (không hoàn tiền) \\ \hline
+POST & /\allowbreak{}ticket/\allowbreak{}events/:event\allowbreak{}Id/\allowbreak{}check-\allowbreak{}in & Soát vé bằng nội dung mã QR \\ \hline
+GET & /\allowbreak{}booking/\allowbreak{}orders/\allowbreak{}event-\allowbreak{}buyers & Danh sách người mua của một sự kiện (ban tổ chức) \\* \hline
+POST & /\allowbreak{}user/\allowbreak{}users/\allowbreak{}me/\allowbreak{}deletion & Yêu cầu xóa tài khoản (sau 30 ngày) \\* \hline
+\end{longtable}}
+
+\textbf{API nội bộ.} Các điểm cuối \code{/\allowbreak{}internal/\allowbreak{}*} (ví dụ \code{/\allowbreak{}internal/\allowbreak{}seats/\allowbreak{}:\allowbreak{}id/\allowbreak{}hold}, \code{/\allowbreak{}internal/\allowbreak{}tickets/\allowbreak{}:\allowbreak{}id/\allowbreak{}owner-{}\allowbreak{}cancel}) chỉ dành cho dịch vụ khác gọi, được bảo vệ bằng header \code{X-{}\allowbreak{}Internal-{}\allowbreak{}Token}, và API Gateway từ chối mọi yêu cầu từ bên ngoài tới đường dẫn chứa \code{/\allowbreak{}internal/\allowbreak{}}.
+
+\textbf{Sự kiện bất đồng bộ.} Mỗi dịch vụ phát sự kiện lên một exchange dạng topic của riêng mình (\code{payment.\allowbreak{}events}, \code{booking.\allowbreak{}events}, \code{ticket.\allowbreak{}events}…). Mỗi thông điệp có cấu trúc phong bì \code{\{event\allowbreak{}Id,\allowbreak{} occurred\allowbreak{}At,\allowbreak{} payload\}}, trong đó \code{eventId} là UUID dùng để chống xử lý lặp. Kiểu dữ liệu của mọi phong bì và payload được định nghĩa một lần trong thư viện \code{libs/\allowbreak{}event-{}\allowbreak{}contracts}. Bảng~\ref{tab:4.6} liệt kê các sự kiện chính.
+
+{\small
+\begin{longtable}{|L{\dimexpr 0.3508\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.1079\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.1714\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.3698\linewidth-2\tabcolsep-\arrayrulewidth\relax}|}
+\caption{Danh mục sự kiện trên RabbitMQ}\label{tab:4.6}\\
+\hline
+\textbf{Sự kiện} & \textbf{Phát bởi} & \textbf{Tiêu thụ bởi} & \textbf{Tác dụng} \\ \hline
+\endfirsthead
+\hline
+\textbf{Sự kiện} & \textbf{Phát bởi} & \textbf{Tiêu thụ bởi} & \textbf{Tác dụng} \\ \hline
+\endhead
+Payment\allowbreak{}Succeeded & payment & booking & Xác nhận ghế, đơn \ensuremath{\rightarrow} PAID \\ \hline
+Payment\allowbreak{}Failed & payment & booking & Nhả ghế/tồn kho, xóa đơn giữ chỗ \\ \hline
+OrderPaid & booking & ticket, notification & Phát hành vé QR; thông báo xác nhận đơn \\ \hline
+TicketIssued & ticket & notification, booking & Gửi email vé; đơn \ensuremath{\rightarrow} TICKET\_\allowbreak{}ISSUED \\ \hline
+Order\allowbreak{}Canceled & booking & event, ticket & Nhả ghế/tồn kho; vé \ensuremath{\rightarrow} CANCELED \\ \hline
+Event\allowbreak{}Approved / Event\allowbreak{}Rejected & event & notification & Báo kết quả duyệt cho ban tổ chức \\ \hline
+Event\allowbreak{}Canceled & event & booking, notification & Hủy các đơn của sự kiện, báo khách \\ \hline
+Event\allowbreak{}Postponed & event & notification & Báo khách lịch diễn mới \\ \hline
+Signup\allowbreak{}Requested, Partner\allowbreak{}Invited, Password\allowbreak{}Reset\allowbreak{}Requested & user & notification & Gửi email xác nhận đăng ký / mời đối tác / đặt lại mật khẩu \\ \hline
+Account\allowbreak{}Deletion\allowbreak{}Requested, Account\allowbreak{}Restore\allowbreak{}Requested & user & notification & Gửi email báo ngày xóa / liên kết khôi phục tài khoản \\* \hline
+UserDeleted & user & ticket & Ký lại QR của người dùng không kèm số CCCD \\* \hline
+\end{longtable}}
+
+Chuỗi \code{Payment\allowbreak{}Succeeded} \ensuremath{\rightarrow} \code{OrderPaid} \ensuremath{\rightarrow} \code{TicketIssued} có một tinh chỉnh quan trọng so với thiết kế ban đầu: ticket-service không lắng nghe trực tiếp \code{Payment\allowbreak{}Succeeded}, vì sự kiện này chỉ mang dữ liệu thanh toán – payment-service không biết đơn hàng gồm những ghế/hạng vé nào. Booking-service, nơi sở hữu dữ liệu chi tiết đơn, phát lại sự kiện miền \code{OrderPaid} của riêng mình kèm danh sách vé cần phát hành. Mỗi dịch vụ vì thế chỉ phát sự kiện về dữ liệu mà nó sở hữu. Hình~\ref{fig:4.8} tóm tắt toàn bộ chuỗi sự kiện này cùng các cơ chế an toàn đi kèm: hàng đợi thư chết (DLQ) cho thông điệp xử lý lỗi, bảng \code{Processed\allowbreak{}Event} chống xử lý trùng và tác vụ đối soát cho thanh toán bị lỡ.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=1.00\linewidth]{figures/hinh-4-8.png}
+\caption{Luồng Saga thanh toán – phát hành vé qua RabbitMQ}\label{fig:4.8}
+\end{figure}
+
+\subsection{Biểu đồ trình tự luồng đặt vé}\label{sec:4.2.5}
+
+Hình~\ref{fig:4.9} mô tả trình tự các thông điệp trong luồng đặt vé từ lúc khách giữ vé tới khi nhận email vé điện tử.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\linewidth]{figures/hinh-4-9.png}
+\caption{Biểu đồ trình tự luồng đặt vé và Saga phát hành vé}\label{fig:4.9}
+\end{figure}
+
+Hai điểm trong biểu đồ cần lưu ý. Thứ nhất, khi khách bắt đầu thanh toán, payment-service báo cho booking-service, và booking-service yêu cầu event-service gia hạn thời gian giữ ghế một lần để khách không bị mất ghế trong lúc đang thao tác trên trang của cổng thanh toán. Thứ hai, khi nhận \code{Payment\allowbreak{}Succeeded}, booking-service xác nhận ghế bằng một thao tác có kiểm tra chủ sở hữu: chỉ khi ghế vẫn đang được giữ bởi chính đơn hàng này thì mới chuyển sang đã bán. Chi tiết của hai cơ chế này được trình bày ở Chương~\ref{chap:5}.
+
+\section{Xây dựng ứng dụng}\label{sec:4.3}
+
+\subsection{Thư viện và công cụ sử dụng}\label{sec:4.3.1}
+
+{\small
+\begin{longtable}{|L{\dimexpr 0.3360\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.1545\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.5095\linewidth-2\tabcolsep-\arrayrulewidth\relax}|}
+\caption{Danh sách thư viện và công cụ sử dụng}\label{tab:4.7}\\
+\hline
+\textbf{Thư viện / công cụ} & \textbf{Phiên bản} & \textbf{Mục đích} \\ \hline
+\endfirsthead
+\hline
+\textbf{Thư viện / công cụ} & \textbf{Phiên bản} & \textbf{Mục đích} \\ \hline
+\endhead
+Node.js & 20 LTS & Môi trường chạy phía máy chủ \\ \hline
+TypeScript & 5.7 & Ngôn ngữ lập trình \\ \hline
+NestJS (\code{@\allowbreak{}nestjs/\allowbreak{}core}) & 11 & Framework các dịch vụ \\ \hline
+Prisma & 6.1 & ORM, migration \\ \hline
+PostgreSQL & 16 & Cơ sở dữ liệu \\ \hline
+Redis / ioredis & 7 / 5 & Giữ ghế, phòng chờ, phiên \\ \hline
+RabbitMQ / amqplib & 3 / 0.10 & Môi giới thông điệp \\ \hline
+Socket.IO & 4.8 & Thời gian thực \\ \hline
+i18next / react-\allowbreak{}i18next & – & Giao diện đa ngôn ngữ \\ \hline
+Supabase Auth & – & Trung gian đăng nhập Google \\ \hline
+opossum & 8.1 & Bộ ngắt mạch \\ \hline
+http-\allowbreak{}proxy-\allowbreak{}middleware & 3.0 & Chuyển tiếp ở API Gateway \\ \hline
+jsonwebtoken / bcrypt & 9.0 / 5.1 & JWT, băm mật khẩu \\ \hline
+qrcode & 1.5 & Sinh ảnh QR \\ \hline
+Nodemailer & 6.9 & Gửi email \\ \hline
+prom-client & 15.1 & Chỉ số Prometheus \\ \hline
+React / React Router & 18.3 / 6.28 & Giao diện, định tuyến \\ \hline
+Vite & 6.0 & Build giao diện \\ \hline
+TanStack Query & 5.62 & Quản lý dữ liệu máy chủ \\ \hline
+Tailwind CSS & 3.4 & Định kiểu \\ \hline
+Jest & – & Kiểm thử đơn vị \\ \hline
+k6 & – & Kiểm thử tải \\ \hline
+Docker / Docker Compose & – & Đóng gói, hạ tầng phát triển và production \\ \hline
+GitHub Actions, GHCR & – & CI, build image và tự động triển khai \\ \hline
+Cloudflare Tunnel, Tailscale & – & Công khai hệ thống ra Internet; kết nối CI tới máy chủ \\ \hline
+Brevo & – & Gửi email thật ở production \\* \hline
+Visual Studio Code, Git, GitHub & – & Môi trường phát triển, quản lý mã nguồn \\* \hline
+\end{longtable}}
+
+\subsection{Kết quả đạt được}\label{sec:4.3.2}
+
+Sau quá trình phát triển, đồ án đã xây dựng thành công một hệ thống bán vé hoàn chỉnh gồm bảy ứng dụng phía máy chủ, một ứng dụng giao diện chạy thành bốn trang theo vai trò và ba thư viện dùng chung. Toàn bộ luồng nghiệp vụ chính – đăng ký, ban tổ chức tạo sự kiện, quản trị viên duyệt, khách giữ vé, thanh toán, phát hành vé, gửi email, soát vé tại cổng và hủy vé – đã được chạy thông suốt trên hạ tầng thật (PostgreSQL, Redis, RabbitMQ chạy bằng Docker). Bảng~\ref{tab:4.8} thống kê quy mô mã nguồn (không tính mã sinh tự động của Prisma).
+
+{\small
+\begin{longtable}{|L{\dimexpr 0.3381\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.2305\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.2010\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.2305\linewidth-2\tabcolsep-\arrayrulewidth\relax}|}
+\caption{Thống kê quy mô mã nguồn}\label{tab:4.8}\\
+\hline
+\textbf{Thành phần} & \textbf{Số tệp nguồn} & \textbf{Số dòng mã} & \textbf{Số migration} \\ \hline
+\endfirsthead
+\hline
+\textbf{Thành phần} & \textbf{Số tệp nguồn} & \textbf{Số dòng mã} & \textbf{Số migration} \\ \hline
+\endhead
+api-gateway & 14 & 868 & – \\ \hline
+user-service & 76 & 4.433 & 15 \\ \hline
+event-\allowbreak{}service & 123 & 7.262 & 27 \\ \hline
+booking-\allowbreak{}service & 60 & 3.102 & 10 \\ \hline
+payment-\allowbreak{}service & 45 & 2.558 & 3 \\ \hline
+ticket-\allowbreak{}service & 44 & 1.944 & 6 \\ \hline
+notification-\allowbreak{}service & 41 & 1.659 & 2 \\ \hline
+web (giao diện) & 151 & 17.849 & – \\ \hline
+libs (3 thư viện) & 17 & 945 & – \\* \hline
+\textbf{Tổng} & \textbf{571} & \textbf{40.620} & \textbf{63} \\* \hline
+\end{longtable}}
+
+Ngoài các chức năng cốt lõi đã đặc tả ở Chương~\ref{chap:2}, hệ thống còn có một số chức năng mở rộng: trang nghệ sĩ với bài đăng và người theo dõi; gói hội viên của nghệ sĩ mang lại giảm giá khi mua vé; danh sách sự kiện yêu thích; gợi ý “Có thể bạn cũng thích”; nhắc lịch sự kiện tự động qua email trước giờ diễn; đăng nhập bằng Google; giao diện khách hàng năm ngôn ngữ; danh sách người mua và xuất CSV cho ban tổ chức; thống kê vé đã bán và vé đã hủy; xóa tài khoản theo yêu cầu; nhật ký hoạt động cho khách hàng, ban tổ chức và quản trị viên; tải ảnh lên kho lưu trữ đám mây.
+
+\subsection{Minh họa các chức năng chính}\label{sec:4.3.3}
+
+Các ảnh dưới đây được chụp từ hệ thống chạy thật trên máy phát triển (toàn bộ dịch vụ chạy bằng Docker Compose, cổng thanh toán ở chế độ giả lập \code{PAYMENT\_\allowbreak{}GATEWAY\_\allowbreak{}MODE=\allowbreak{}mock}). Dữ liệu minh họa là các tài khoản và sự kiện demo được tạo qua chính giao diện và API của hệ thống: đăng ký, xác nhận email, tạo sự kiện, duyệt, mua vé, soát vé. Tên thương hiệu hiển thị trên giao diện là \textbf{EventPass}.
+
+\subsubsection{Giao diện trang chủ}\label{sec:4.3.3.1}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.80\linewidth]{figures/hinh-4-10.jpg}
+\caption{Giao diện trang chủ}\label{fig:4.10}
+\end{figure}
+
+Trang chủ hiển thị ô tìm kiếm, các sự kiện nổi bật và lối tắt theo danh mục. Khách có thể lọc sự kiện theo danh mục, tỉnh thành, khoảng thời gian và khoảng giá; nút cờ ở góc phải dùng để đổi ngôn ngữ giao diện.
+
+\subsubsection{Giao diện chi tiết sự kiện và chọn ghế}\label{sec:4.3.3.2}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.80\linewidth]{figures/hinh-4-11.jpg}
+\caption{Giao diện chọn ghế trên sơ đồ: ghế A7, A8 đã bán (xám), ghế C5, C6 đang chọn (xanh đậm)}\label{fig:4.11}
+\end{figure}
+
+Trang chi tiết sự kiện gồm mô tả, địa điểm, ban tổ chức và phần chọn vé. Với sự kiện có sơ đồ ghế, khách bấm trực tiếp từng ghế; màu viền thể hiện hạng vé, ghế người khác đang giữ có màu vàng, ghế đã bán màu xám. Trạng thái ghế được đẩy qua Socket.IO nên khách thấy ngay ghế vừa bị người khác chọn. Bảng tóm tắt bên phải cập nhật số ghế và tạm tính; giới hạn số vé mỗi tài khoản được nhắc ngay trên sơ đồ.
+
+\subsubsection{Giao diện thanh toán}\label{sec:4.3.3.3}
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}[t]{0.485\linewidth}
+\centering
+\includegraphics[width=\linewidth,height=.42\textheight,keepaspectratio]{figures/hinh-4-12-a.jpg}
+\caption{Đồng hồ giữ vé 10 phút và thông tin người nhận}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.485\linewidth}
+\centering
+\includegraphics[width=\linewidth,height=.42\textheight,keepaspectratio]{figures/hinh-4-12-b.jpg}
+\caption{Chọn phương thức: chuyển khoản VietQR hoặc PayPal}
+\end{subfigure}
+\caption{Giao diện thanh toán}\label{fig:4.12}
+\end{figure}
+
+Sau khi giữ ghế, khách được chuyển tới trang thanh toán với đồng hồ đếm ngược 10 phút. Trước khi thanh toán, khách xác nhận thông tin người nhận vé (họ tên, số điện thoại, số CCCD sẽ được in vào mã QR). Ở môi trường production, phương thức chuyển khoản hiển thị mã VietQR của SePay; trong ảnh, hệ thống chạy cổng giả lập nên bước này là một trang “Thanh toán thử nghiệm” cho phép xác nhận thanh toán mà không mất tiền thật.
+
+\subsubsection{Giao diện vé của tôi và email vé điện tử}\label{sec:4.3.3.4}
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}[t]{0.485\linewidth}
+\centering
+\includegraphics[width=\linewidth,height=.42\textheight,keepaspectratio]{figures/hinh-4-13-a.jpg}
+\caption{Chi tiết giao dịch với mã QR của từng vé}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.485\linewidth}
+\centering
+\includegraphics[width=\linewidth,height=.42\textheight,keepaspectratio]{figures/hinh-4-13-b.jpg}
+\caption{Email vé điện tử nhận được (Mailpit)}
+\end{subfigure}
+\caption{Giao diện vé điện tử}\label{fig:4.13}
+\end{figure}
+
+Ngay sau khi thanh toán thành công, chuỗi sự kiện \code{Payment\allowbreak{}Succeeded} \ensuremath{\rightarrow} \code{OrderPaid} \ensuremath{\rightarrow} \code{TicketIssued} phát hành vé và gửi email. Mỗi vé có một mã QR riêng được ký số; khách có thể tự hủy vé chưa sử dụng ngay trên trang này (không hoàn tiền).
+
+\subsubsection{Giao diện tạo sự kiện và dựng sơ đồ ghế}\label{sec:4.3.3.5}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.80\linewidth]{figures/hinh-4-14.jpg}
+\caption{Bước “Thời gian \& Loại vé” của trình tạo sự kiện: công cụ dựng sơ đồ ghế}\label{fig:4.14}
+\end{figure}
+
+Trình tạo sự kiện gồm bốn bước: thông tin sự kiện, thời gian \& loại vé, cài đặt, thông tin thanh toán. Ở bước thứ hai, ban tổ chức chọn hình thức bán vé (theo hạng, chọn chỗ trên sơ đồ, hoặc vào cửa tự do). Với hình thức chọn chỗ, ban tổ chức khai báo số hàng, số cột, tạo các khu (tên, giá, màu) rồi bấm hoặc kéo trên lưới để tô ghế; công cụ “Lối đi” dùng để xóa ô làm lối đi, và sơ đồ có thể lưu thành mẫu để dùng lại.
+
+\subsubsection{Giao diện thống kê}\label{sec:4.3.3.6}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.80\linewidth]{figures/hinh-4-15.jpg}
+\caption{Trang thống kê của ban tổ chức: vé đã bán, vé đã hủy, xu hướng theo ngày, bảng theo sự kiện}\label{fig:4.15}
+\end{figure}
+
+Trang thống kê lọc được theo sự kiện và theo khoảng thời gian (toàn bộ, năm, tháng, ngày). Số vé đã bán không tính vé đã hủy; vé đã hủy được thống kê riêng kèm tỉ lệ so với số vé đã phát hành. Quản trị viên có trang thống kê tương tự cho toàn hệ thống và thấy thêm doanh thu.
+
+\subsubsection{Giao diện duyệt sự kiện của quản trị viên}\label{sec:4.3.3.7}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.80\linewidth]{figures/hinh-4-16.jpg}
+\caption{Hàng đợi duyệt sự kiện, đang nhập lý do từ chối một sự kiện}\label{fig:4.16}
+\end{figure}
+
+Sự kiện do ban tổ chức gửi lên nằm trong hàng đợi “Sự kiện chờ duyệt”. Quản trị viên có thể xem chi tiết, duyệt, hoặc từ chối kèm lý do; lý do được gửi lại cho ban tổ chức để chỉnh sửa và gửi duyệt lại.
+
+\subsubsection{Giao diện soát vé}\label{sec:4.3.3.8}
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}[t]{0.235\linewidth}
+\centering
+\includegraphics[width=\linewidth,height=.42\textheight,keepaspectratio]{figures/hinh-4-17-a.jpg}
+\caption{Vé hợp lệ, chờ xác nhận}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.235\linewidth}
+\centering
+\includegraphics[width=\linewidth,height=.42\textheight,keepaspectratio]{figures/hinh-4-17-b.jpg}
+\caption{Check-in thành công}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.235\linewidth}
+\centering
+\includegraphics[width=\linewidth,height=.42\textheight,keepaspectratio]{figures/hinh-4-17-c.jpg}
+\caption{Quét lại vé đã dùng}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.235\linewidth}
+\centering
+\includegraphics[width=\linewidth,height=.42\textheight,keepaspectratio]{figures/hinh-4-17-d.jpg}
+\caption{QR bị sửa nội dung}
+\end{subfigure}
+\caption{Giao diện soát vé trên điện thoại}\label{fig:4.17}
+\end{figure}
+
+Nhân viên soát vé dùng điện thoại quét mã QR bằng camera (hoặc nhập mã thủ công khi không quét được). Hệ thống tự nhận ra vé thuộc sự kiện nào và chỉ cho soát trong khoảng từ 12 giờ trước giờ diễn tới khi sự kiện kết thúc. Một vé hợp lệ cần nhân viên bấm “Xác nhận check-in”; vé đã dùng bị từ chối kèm thời điểm check-in trước đó; mã QR bị sửa không qua được bước kiểm tra chữ ký.
+
+\subsubsection{Giao diện đăng ký và xác nhận email}\label{sec:4.3.3.9}
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}[t]{0.485\linewidth}
+\centering
+\includegraphics[width=\linewidth,height=.42\textheight,keepaspectratio]{figures/hinh-4-18-a.jpg}
+\caption{Biểu mẫu đăng ký}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.485\linewidth}
+\centering
+\includegraphics[width=\linewidth,height=.42\textheight,keepaspectratio]{figures/hinh-4-18-b.jpg}
+\caption{Bước “Kiểm tra hộp thư của bạn”}
+\end{subfigure}\par\medskip
+\begin{subfigure}[t]{0.485\linewidth}
+\centering
+\includegraphics[width=\linewidth,height=.42\textheight,keepaspectratio]{figures/hinh-4-18-c.jpg}
+\caption{Email xác nhận (Mailpit)}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.485\linewidth}
+\centering
+\includegraphics[width=\linewidth,height=.42\textheight,keepaspectratio]{figures/hinh-4-18-d.jpg}
+\caption{Sau khi bấm liên kết: tài khoản đã kích hoạt}
+\end{subfigure}
+\caption{Giao diện đăng ký tài khoản}\label{fig:4.18}
+\end{figure}
+
+\subsubsection{Giao diện phòng chờ}\label{sec:4.3.3.10}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.80\linewidth]{figures/hinh-4-19.jpg}
+\caption{Màn hình phòng chờ: vị trí trong hàng và đồng hồ đếm ngược tới giờ mở bán}\label{fig:4.19}
+\end{figure}
+
+Khi sự kiện đi qua phòng chờ, phần mua vé trên trang sự kiện được thay bằng nút “Vào phòng chờ”. Trong ảnh, sự kiện được bật chế độ nhu cầu cao và còn khoảng 80 phút nữa mới mở bán; khách đứng thứ 3 trong 3 người đang chờ. Tới giờ mở bán, người đầu hàng lần lượt được cho vào chọn vé theo số chỗ trống.
+
+\subsubsection{Giao diện danh sách người mua}\label{sec:4.3.3.11}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.80\linewidth]{figures/hinh-4-20.jpg}
+\caption{Danh sách vé đã mua của một sự kiện, kèm trạng thái check-in và nút xuất CSV}\label{fig:4.20}
+\end{figure}
+
+Ban tổ chức xem danh sách vé đã mua của từng sự kiện, lọc theo trạng thái check-in, tìm theo tên, email, số điện thoại hoặc mã vé, và xuất toàn bộ danh sách ra tệp CSV. Vé đã hủy vẫn hiện trong danh sách (gạch ngang) để đối soát.
+
+\section{Kiểm thử}\label{sec:4.4}
+
+Hệ thống được kiểm thử ở ba mức: kiểm thử đơn vị tự động cho các thành phần có logic phức tạp, kiểm thử chức năng cho các luồng nghiệp vụ và kiểm thử tải cho kịch bản mở bán vé.
+
+\subsection{Kiểm thử đơn vị}\label{sec:4.4.1}
+
+Kiểm thử đơn vị được viết bằng Jest, tập trung vào những thành phần mà một lỗi nhỏ có thể gây hậu quả lớn. Toàn bộ 23 bộ kiểm thử được chạy tự động trên GitHub Actions ở mỗi lần đẩy mã. Bảng~\ref{tab:4.9} liệt kê các bộ kiểm thử tiêu biểu.
+
+{\small
+\begin{longtable}{|L{\dimexpr 0.4179\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.5821\linewidth-2\tabcolsep-\arrayrulewidth\relax}|}
+\caption{Một số bộ kiểm thử đơn vị tiêu biểu}\label{tab:4.9}\\
+\hline
+\textbf{Bộ kiểm thử} & \textbf{Nội dung kiểm tra} \\ \hline
+\endfirsthead
+\hline
+\textbf{Bộ kiểm thử} & \textbf{Nội dung kiểm tra} \\ \hline
+\endhead
+seat-\allowbreak{}lock.\allowbreak{}service.\allowbreak{}spec.\allowbreak{}ts & Chạy với Redis thật: hai yêu cầu đồng thời tranh một ghế chỉ một yêu cầu thắng; giữ nhiều ghế theo nguyên tắc tất cả hoặc không; chỉ đơn đang giữ mới nhả được ghế \\ \hline
+qr-\allowbreak{}signer.\allowbreak{}service.\allowbreak{}spec.\allowbreak{}ts & Ký và xác thực QR Ed25519; QR bị sửa nội dung hoặc bị đổi số CCCD bị từ chối; QR ký bằng khóa khác bị từ chối; chỉ công bố khóa công khai; QR định dạng cũ HMAC vẫn được chấp nhận \\ \hline
+tickets.\allowbreak{}service.\allowbreak{}spec.\allowbreak{}ts & Vé hợp lệ được cho vào đúng một lần; hai lượt quét đồng thời của cùng một ảnh chụp màn hình chỉ một lượt thành công; vé sai sự kiện, mã không khớp mã lưu trữ, vé thiếu CCCD bị từ chối; mọi lượt từ chối được ghi nhật ký \\ \hline
+sepay.\allowbreak{}gateway.\allowbreak{}spec.\allowbreak{}ts & Nhận diện mã thanh toán trong nội dung chuyển khoản; xác thực API key của webhook; kiểm tra số tiền \\ \hline
+payment-\allowbreak{}gateway.\allowbreak{}resolver.\allowbreak{}spec.\allowbreak{}ts & Chọn đúng hiện thực cổng theo phương thức và chế độ cấu hình \\ \hline
+\code{session.\allowbreak{}service.\allowbreak{}spec.\allowbreak{}ts}, \code{auth.\allowbreak{}service.\allowbreak{}spec.\allowbreak{}ts} & Một phiên mỗi tài khoản; xoay vòng refresh token; dùng lại token cũ thu hồi phiên \\ \hline
+signup.\allowbreak{}service.\allowbreak{}spec.\allowbreak{}ts & Đăng ký chỉ tạo tài khoản sau khi xác nhận email; gửi lại trong 60 giây thì cập nhật yêu cầu cũ; liên kết hết hạn bị từ chối; mở liên kết hai lần không tạo tài khoản trùng; số điện thoại bị chiếm trong lúc chờ thì yêu cầu được trả lại \\ \hline
+\code{login-{}\allowbreak{}guard.\allowbreak{}spec.\allowbreak{}ts}, \code{gateway-{}\allowbreak{}security.\allowbreak{}spec.\allowbreak{}ts} & Sai mật khẩu 5 lần bị chặn với mã 429; header danh tính giả mạo từ máy khách bị loại bỏ; token của phiên đã đăng xuất hoặc token \code{alg:\allowbreak{} none} bị từ chối; gateway từ chối khi không kết nối được kho phiên (fail closed) \\ \hline
+recommender.\allowbreak{}spec.\allowbreak{}ts & Xếp hạng gợi ý: tách từ tiếng Việt bỏ dấu; sự kiện tương đồng xếp trên; đồng yêu thích nâng hạng; giới hạn số vị trí mỗi ban tổ chức \\ \hline
+\code{purchase-{}\allowbreak{}window.\allowbreak{}spec.\allowbreak{}ts}, \code{sale-{}\allowbreak{}opening.\allowbreak{}spec.\allowbreak{}ts} & Thời gian mở/đóng bán của hạng vé và suất diễn \\* \hline
+rich-\allowbreak{}text-\allowbreak{}sanitizer.\allowbreak{}spec.\allowbreak{}ts & Loại bỏ mã độc (XSS) trong mô tả sự kiện \\* \hline
+\end{longtable}}
+
+\subsection{Kiểm thử chức năng}\label{sec:4.4.2}
+
+Kiểm thử chức năng được thực hiện thủ công theo kỹ thuật hộp đen trên các luồng nghiệp vụ chính, với dữ liệu mẫu được tạo bằng kịch bản \code{seed-{}\allowbreak{}demo-{}\allowbreak{}data.\allowbreak{}mjs}. Bảng~\ref{tab:4.10} trình bày các trường hợp kiểm thử của luồng đặt vé và soát vé. Các trường hợp 5, 7, 8, 9, 10 và 14 đã được chạy thật trên hệ thống khi chụp ảnh minh họa ở Mục trên (Hình~\ref{fig:4.13}, 4.18, 4.17); các trường hợp còn lại cần được thực hiện và ghi kết quả.
+
+{\small
+\begin{longtable}{|L{\dimexpr 0.0677\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.4274\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.4274\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.0775\linewidth-2\tabcolsep-\arrayrulewidth\relax}|}
+\caption{Các trường hợp kiểm thử chức năng luồng đặt vé và soát vé}\label{tab:4.10}\\
+\hline
+\textbf{STT} & \textbf{Kịch bản} & \textbf{Kết quả mong đợi} & \textbf{KQ} \\ \hline
+\endfirsthead
+\hline
+\textbf{STT} & \textbf{Kịch bản} & \textbf{Kết quả mong đợi} & \textbf{KQ} \\ \hline
+\endhead
+1 & Hai tài khoản cùng giữ một ghế gần như đồng thời & Một tài khoản giữ được, tài khoản kia nhận thông báo ghế đã có người chọn & \can{Đạt?} \\ \hline
+2 & Giữ 3 ghế, trong đó 1 ghế đã bị người khác giữ & Không ghế nào bị giữ, báo ghế không còn trống &  \\ \hline
+3 & Mua vượt giới hạn số vé mỗi tài khoản & Bị từ chối, hiển thị số vé còn được mua &  \\ \hline
+4 & Giữ vé rồi không thanh toán quá 10 phút & Đơn giữ chỗ bị xóa, ghế trở về trống &  \\ \hline
+5 & Thanh toán thành công qua cổng giả lập & Đơn TICKET\_\allowbreak{}ISSUED, có vé QR, nhận email trong Mailpit & Đạt \\ \hline
+6 & Gửi lại cùng một thông điệp Payment\allowbreak{}Succeeded từ giao diện quản trị RabbitMQ & Không phát hành thêm vé, không gửi thêm email &  \\ \hline
+7 & Đăng ký, mở liên kết xác nhận trong email & Tài khoản được tạo, đăng nhập được; mở lại liên kết báo đã xác nhận & Đạt \\ \hline
+8 & Soát vé hợp lệ & Hiển thị hợp lệ, vé chuyển USED & Đạt \\ \hline
+9 & Soát lại vé vừa check-in & Cảnh báo vé đã sử dụng kèm thời điểm & Đạt \\ \hline
+10 & Soát QR đã bị sửa nội dung & Báo QR không hợp lệ & Đạt \\ \hline
+11 & Hủy vé chưa sử dụng & Vé CANCELED, ghế trở về trống, có thể mua vé khác &  \\ \hline
+12 & Yêu cầu xóa tài khoản rồi đăng nhập lại & Bị từ chối, được đề nghị khôi phục tài khoản qua email &  \\ \hline
+13 & Đăng nhập trên thiết bị thứ hai & Phiên trên thiết bị thứ nhất bị thu hồi ngay &  \\* \hline
+14 & Sai mật khẩu 5 lần liên tiếp & Địa chỉ IP bị chặn đăng nhập 15 phút & Đạt \\* \hline
+\end{longtable}}
+
+\subsection{Kiểm thử tải}\label{sec:4.4.3}
+
+Kiểm thử tải được thực hiện bằng k6 với các kịch bản trong thư mục \code{infra/\allowbreak{}k6}: \code{flash-{}\allowbreak{}sale.\allowbreak{}js} mô phỏng đông người cùng giữ vé một sự kiện, \code{read-{}\allowbreak{}path.\allowbreak{}js} mô phỏng tải đọc trang sự kiện và sơ đồ ghế, \code{stress.\allowbreak{}js} tăng dần tải tới khi hệ thống xuống cấp, \code{waiting-{}\allowbreak{}room.\allowbreak{}js} và \code{queue-{}\allowbreak{}compare.\allowbreak{}js} so sánh hành vi khi có và không có phòng chờ. Lưu ý: hai kịch bản phòng chờ được viết cho phiên bản phòng chờ đầu tiên (xếp hàng theo phiên ẩn danh); phiên bản hiện tại yêu cầu đăng nhập nên hai kịch bản này cần được cập nhật trước khi đo lại.
+
+Kết quả đo trên máy phát triển với phiên bản phòng chờ đầu tiên (một máy, mỗi dịch vụ một bản sao) cho thấy: khi không có phòng chờ, đường giữ vé bắt đầu xuống cấp ở khoảng 400 yêu cầu/giây; khi có phòng chờ, các yêu cầu bị điều tiết được trả về nhanh với độ trễ p95 khoảng 10–40 ms cho tới khoảng 400 yêu cầu/giây; vượt khoảng 800 yêu cầu/giây thì chính tiến trình API Gateway đơn lẻ trở thành giới hạn, cần mở rộng ngang. Kịch bản \code{flash-{}\allowbreak{}sale.\allowbreak{}js} kiểm tra rằng dưới tải tranh chấp, các yêu cầu thua cuộc nhận mã 409 (hết vé) thay vì giữ được vé, tức số vé bán ra không vượt tồn kho; kịch bản \code{waiting-{}\allowbreak{}room.\allowbreak{}js} kiểm tra chỉ số “số người được cho vào một sự kiện đã hết vé” phải bằng 0. \can{Xác nhận hai chỉ số này bằng số liệu lần chạy cuối.}
+
+{\small
+\begin{longtable}{|L{\dimexpr 0.3710\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.2087\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.1169\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.1450\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.1584\linewidth-2\tabcolsep-\arrayrulewidth\relax}|}
+\caption{Kết quả kiểm thử tải \can{điền số liệu từ lần chạy k6 cuối cùng}}\label{tab:4.11}\\
+\hline
+\textbf{Kịch bản} & \textbf{Người dùng ảo} & \textbf{Req/s} & \textbf{p95 (ms)} & \textbf{Tỉ lệ lỗi} \\ \hline
+\endfirsthead
+\hline
+\textbf{Kịch bản} & \textbf{Người dùng ảo} & \textbf{Req/s} & \textbf{p95 (ms)} & \textbf{Tỉ lệ lỗi} \\ \hline
+\endhead
+flash-sale (không phòng chờ) &  &  &  &  \\ \hline
+flash-sale (có phòng chờ) &  &  &  &  \\* \hline
+read-path &  &  &  &  \\* \hline
+\end{longtable}}
+
+Cần lưu ý các con số trên được đo ở quy mô thu nhỏ trên một máy phát triển; chúng chứng minh tính đúng đắn của cơ chế dưới tải đồng thời, còn năng lực ở quy mô thiết kế (khoảng 20.000 người mua đồng thời) cần được đo lại trên môi trường triển khai nhiều bản sao.
+
+\section{Triển khai}\label{sec:4.5}
+
+\subsection{Môi trường phát triển}\label{sec:4.5.1}
+
+Trong môi trường phát triển, toàn bộ hạ tầng được dựng bằng Docker Compose (\code{pnpm infra:\allowbreak{}up}): sáu container PostgreSQL 16, một Redis 7, một RabbitMQ 3 (kèm giao diện quản trị) và Mailpit để bắt email. Mỗi dịch vụ chạy bằng lệnh \code{start:\allowbreak{}dev} với tự nạp lại khi sửa mã. Cổng thanh toán mặc định là cổng giả lập, nên toàn bộ luồng mua vé chạy được mà không cần tài khoản cổng thanh toán thật.
+
+\subsection{Thiết kế triển khai trên Docker Swarm}\label{sec:4.5.2}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=1.00\linewidth]{figures/hinh-4-21.png}
+\caption{Thiết kế triển khai một dịch vụ trên Docker Swarm}\label{fig:4.21}
+\end{figure}
+
+Môi trường triển khai được thiết kế trên Docker Swarm (\code{infra/\allowbreak{}swarm/\allowbreak{}docker-{}\allowbreak{}stack.\allowbreak{}yml}). Mỗi dịch vụ khai báo số bản sao mong muốn, kiểm tra sức khỏe qua \code{GET /\allowbreak{}health/\allowbreak{}ready} và chính sách cập nhật cuốn chiếu \code{start-{}\allowbreak{}first} (bản sao mới phải khỏe trước khi bản sao cũ bị gỡ). Swarm manager liên tục so sánh số bản sao mong muốn với số bản sao đang chạy khỏe và tự thay thế bản sao bị lỗi. Do Swarm không có bộ tự mở rộng tích hợp, một sidecar nhỏ đọc mức sử dụng CPU của các bản sao booking-service và gọi \code{docker service scale} trong khoảng 3 đến 6 bản sao.
+
+\subsection{Triển khai production}\label{sec:4.5.3}
+
+Hệ thống đang được triển khai thật trên một máy chủ riêng bằng Docker Compose, gồm ba tệp cấu hình chồng lên nhau: \code{infra/\allowbreak{}docker-{}\allowbreak{}compose.\allowbreak{}yml} (hạ tầng), \code{infra/\allowbreak{}docker-{}\allowbreak{}compose.\allowbreak{}apps.\allowbreak{}yml} (các dịch vụ và bốn trang web) và \code{infra/\allowbreak{}docker-{}\allowbreak{}compose.\allowbreak{}prod.\allowbreak{}yml} (cấu hình production). Hình~\ref{fig:4.22} mô tả mô hình triển khai này.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=1.00\linewidth]{figures/hinh-4-22.png}
+\caption{Mô hình triển khai production}\label{fig:4.22}
+\end{figure}
+
+\textbf{Công khai ra Internet bằng Cloudflare Tunnel.} Máy chủ không mở bất kỳ cổng nào ra Internet. Một container \code{cloudflared} chủ động kết nối ra Cloudflare, và Cloudflare chuyển các yêu cầu tới container tương ứng theo tên miền: tên miền chính cho trang khách hàng, các tên miền con \code{org}, \code{admin}, \code{checker} cho ba trang còn lại, và hai tên miền con cho kết nối Socket.IO (sơ đồ ghế, thông báo). Mỗi trang web gọi API trên chính tên miền của nó qua đường dẫn \code{/\allowbreak{}api}, được nginx chuyển tới api-gateway, nên gateway không cần tên miền riêng. HTTPS do Cloudflare đảm nhận.
+
+\textbf{Tự động triển khai.} Mỗi khi nhánh \code{develop} vượt qua CI, workflow \code{deploy.\allowbreak{}yml} của GitHub Actions build image Docker cho bảy dịch vụ và bốn trang web, gắn nhãn bằng mã commit và đẩy lên GitHub Container Registry (GHCR). Sau đó workflow tham gia mạng riêng Tailscale, kết nối SSH tới máy chủ và chạy kịch bản \code{scripts/\allowbreak{}deploy-{}\allowbreak{}server.\allowbreak{}sh} để kéo image mới, khởi động lại các container và xóa các image cũ.
+
+\textbf{Email thật} được gửi qua Brevo ở production; môi trường phát triển vẫn dùng Mailpit. \textbf{Đăng nhập Google} đi qua Supabase Auth, vì Google Cloud Console không chấp nhận tên miền của hệ thống làm địa chỉ chuyển hướng. User-service xác thực token Supabase trả về rồi tạo phiên của riêng hệ thống như bình thường. Ngoài ra, dự án vẫn giữ tệp \code{render.\allowbreak{}yaml} để triển khai lên dịch vụ đám mây Render nếu cần. \can{Ghi tên miền thực tế, cấu hình máy chủ và ảnh chụp màn hình nếu muốn.}
+
+Mọi bí mật (khóa ký vé, khóa JWT, khóa mã hóa dữ liệu cá nhân, khóa API cổng thanh toán, token của Cloudflare Tunnel) không bao giờ được đưa vào mã nguồn; chúng được cấp qua tệp \code{infra/\allowbreak{}.\allowbreak{}env} chỉ nằm trên máy chủ, biến môi trường của nền tảng triển khai hoặc \code{docker secret}. Khóa riêng Ed25519 để ký vé được sinh bằng kịch bản \code{scripts/\allowbreak{}generate-{}\allowbreak{}ticket-{}\allowbreak{}signing-{}\allowbreak{}key.\allowbreak{}mjs}.
+
+\end{document}

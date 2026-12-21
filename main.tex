@@ -1,0 +1,36 @@
+% !TEX program = xelatex
+% Biên dịch bằng XeLaTeX (Overleaf: Menu > Compiler > XeLaTeX)
+\documentclass[12pt,a4paper,oneside]{report}
+\input{preamble}
+
+\newcommand{\TITLE}{ĐỒ ÁN TỐT NGHIỆP}
+\newcommand{\tendetai}{Xây dựng hệ thống bán vé sự kiện trực tuyến}
+\newcommand{\AUTHOR}{TRẦN ĐỨC THÁI}
+
+\begin{document}
+\subfile{chapters/00-bia}
+
+\pagenumbering{roman}
+\subfile{chapters/01-loi-cam-on}
+\subfile{chapters/02-loi-cam-ket}
+
+\tableofcontents
+\listoffigures
+\listoftables
+\subfile{chapters/03-thuat-ngu}
+
+\clearpage
+\pagenumbering{arabic}
+\subfile{chapters/chuong1-gioi-thieu}
+\subfile{chapters/chuong2-khao-sat-phan-tich}
+\subfile{chapters/chuong3-cong-nghe}
+\subfile{chapters/chuong4-thiet-ke-trien-khai}
+\subfile{chapters/chuong5-giai-phap-dong-gop}
+\subfile{chapters/chuong6-ket-luan}
+
+\subfile{chapters/tai-lieu-tham-khao}
+
+\appendix
+\titleformat{\chapter}[display]{\centering\bfseries\fontsize{16}{20}\selectfont}{PHỤ LỤC \thechapter}{6pt}{\MakeUppercase}
+\subfile{chapters/phu-luc-a}
+\end{document}

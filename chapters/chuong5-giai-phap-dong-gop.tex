@@ -1,0 +1,255 @@
+\documentclass[../main.tex]{subfiles}
+\begin{document}
+
+\chapter{CÁC GIẢI PHÁP VÀ ĐÓNG GÓP NỔI BẬT}\label{chap:5}
+
+Chương~\ref{chap:4} đã trình bày thiết kế và kết quả xây dựng hệ thống ở mức tổng thể. Chương này đi sâu vào những vấn đề khó nhất mà đồ án gặp phải và các giải pháp đã được đề xuất, hiện thực. Mỗi mục được trình bày theo cấu trúc: vấn đề, giải pháp và kết quả đạt được.
+
+\section{Chống bán trùng vé khi có tranh chấp đồng thời}\label{sec:5.1}
+
+\subsection{Vấn đề}\label{sec:5.1.1}
+
+Cách tiếp cận đơn giản nhất cho thao tác giữ ghế là “đọc rồi ghi”: đọc trạng thái ghế, nếu đang trống thì ghi trạng thái đã giữ. Khi hai yêu cầu cùng đọc ghế ở trạng thái trống trước khi một trong hai kịp ghi, cả hai đều tin rằng mình đã giữ được ghế – đây là lỗi tranh chấp (race condition) kinh điển. Lúc mở bán một sự kiện “hot”, hàng trăm yêu cầu có thể nhắm vào cùng một khu ghế đẹp trong cùng một giây, nên lỗi này không phải là trường hợp hiếm mà gần như chắc chắn xảy ra.
+
+Phân tích kỹ hơn cho thấy có ít nhất bốn tình huống khác nhau dẫn tới bán trùng:
+
+\begin{itemize}
+  \item \textbf{Tranh chấp khi giữ:} hai đơn cùng giữ một ghế, như mô tả ở trên.
+  \item \textbf{Giữ nhiều ghế không nguyên tử:} khách chọn 5 ghế, hệ thống giữ lần lượt từng ghế; ghế thứ 3 thất bại thì 2 ghế đầu bị “treo” ở trạng thái giữ mà không ai mua được.
+  \item \textbf{Hết hạn giữ trong lúc thanh toán:} khách A giữ ghế, nhưng ở lại trang cổng thanh toán quá 10 phút. Khóa giữ hết hạn, khách B giữ và thanh toán ghế đó. Sau đó webhook thanh toán của A mới tới và hệ thống xác nhận ghế cho A – ghế bị bán hai lần.
+  \item \textbf{Nhả nhầm ghế của người khác:} một thông điệp \code{PaymentFailed} đến muộn của một đơn cũ nhả ghế, trong khi ghế đó đang được một đơn khác giữ hợp lệ.
+\end{itemize}
+
+Khóa hàng (row-level lock) trong PostgreSQL có thể giải quyết tình huống 1, nhưng khi tải cao, mỗi yêu cầu giữ ghế giữ một kết nối cơ sở dữ liệu trong lúc chờ khóa, khiến nhóm kết nối nhanh chóng cạn kiệt. Hơn nữa khóa cơ sở dữ liệu không tự hết hạn khi khách bỏ dở.
+
+\subsection{Giải pháp}\label{sec:5.1.2}
+
+\subsubsection{Giữ ghế nguyên tử trên Redis với thời gian sống}\label{sec:5.1.2.1}
+
+Trạng thái giữ ghế được lưu trên Redis – nguồn sự thật duy nhất cho câu hỏi “ghế này đang được đơn nào giữ”. Mỗi ghế đang giữ là một khóa \code{seat:\allowbreak{}hold:\allowbreak{}\textless{}seat\allowbreak{}Id\textgreater{}} có giá trị là mã đơn hàng và thời gian sống 600 giây. Lệnh \code{SET key order\allowbreak{}Id EX 600 NX} chỉ ghi khi khóa chưa tồn tại; vì Redis thực thi từng lệnh một cách tuần tự, trong mọi yêu cầu tranh nhau một ghế chỉ đúng một yêu cầu nhận được kết quả \code{OK}. Thời gian sống giúp ghế tự nhả khi khách bỏ dở mà không cần tác vụ dọn dẹp nào.
+
+Để giải quyết tình huống 2, việc giữ nhiều ghế được gộp vào một Lua script duy nhất (Đoạn mã~\ref{lst:acquire}). Script lần lượt giữ từng ghế; nếu gặp một ghế đã có người giữ, nó xóa chính những khóa mà nó vừa tạo rồi trả về thất bại. Do toàn bộ script được Redis thực thi nguyên tử, không có trạng thái trung gian nào bị lộ ra cho yêu cầu khác.
+
+\Needspace{8cm}
+\begin{lstlisting}[language={[5.0]Lua},caption={Giữ nguyên tử nhiều ghế: tất cả hoặc không ghế nào},label={lst:acquire}]
+local acquired = {}
+for i, key in ipairs(KEYS) do
+  if redis.call("SET", key, ARGV[1], "EX", ARGV[2], "NX") then
+    table.insert(acquired, key)
+  else
+    for _, k in ipairs(acquired) do redis.call("DEL", k) end
+    return 0
+  end
+end
+return 1
+\end{lstlisting}
+
+Một đơn hàng có thể gồm cả ghế và vé phổ thông. Nếu phần ghế thành công nhưng phần vé phổ thông thất bại, \code{CartService} thực hiện hoàn tác bù trừ: nhả các ghế vừa giữ và trả lại các suất vé đã trừ, rồi báo lỗi cho khách.
+
+\subsubsection{Xác nhận và nhả ghế có kiểm tra chủ sở hữu}\label{sec:5.1.2.2}
+
+Để giải quyết tình huống 3 và 4, mọi thao tác xác nhận hoặc nhả ghế đều kèm mã đơn hàng và được thực hiện bằng một Lua script “chỉ xóa nếu tôi là chủ” (Đoạn mã~\ref{lst:release}). Kiểm tra và xóa nằm trong cùng một thao tác nguyên tử, nên không có khe hở nào giữa lúc kiểm tra và lúc xóa.
+
+\Needspace{5cm}
+\begin{lstlisting}[language={[5.0]Lua},caption={Chỉ xóa khóa giữ ghế nếu đơn hàng là chủ sở hữu},label={lst:release}]
+if redis.call("GET", KEYS[1]) == ARGV[1] then
+  return redis.call("DEL", KEYS[1])
+else
+  return 0
+end
+\end{lstlisting}
+
+Khi booking-service nhận \code{Payment\allowbreak{}Succeeded} và gọi xác nhận ghế, nếu script trả về 0 – nghĩa là khóa giữ đã hết hạn hoặc đã thuộc về đơn khác – đơn hàng \textbf{không} được chuyển sang đã thanh toán. Thay vào đó đơn bị hủy, sự việc được ghi vào nhật ký hoạt động với hành động \code{order.\allowbreak{}hold\_\allowbreak{}lost} và khoản thanh toán được đánh dấu để quản trị viên xử lý thủ công. Nhờ vậy bán trùng trở nên \textbf{bất khả thi về mặt cấu trúc}: trường hợp xấu nhất chỉ là một đơn bị hủy hiếm gặp, có thể kiểm toán, thay vì hai người cầm vé cho cùng một ghế.
+
+\subsubsection{Gia hạn giữ ghế khi bắt đầu thanh toán}\label{sec:5.1.2.3}
+
+Kiểm tra chủ sở hữu đảm bảo tính đúng đắn, nhưng nếu khách thường xuyên mất ghế vì thanh toán chậm thì trải nghiệm rất tệ. Vì vậy khi khách bấm thanh toán, payment-service báo booking-service, booking-service gọi event-service gia hạn thời gian sống của khóa giữ (cũng chỉ khi khóa vẫn thuộc đơn này) và đặt cờ \code{payment\allowbreak{}In\allowbreak{}Progress} trên đơn để tác vụ dọn dẹp bỏ qua đơn đó. Việc gia hạn chỉ được phép một lần để không thể bị lợi dụng thành giữ ghế vô thời hạn. Ở phía giao diện, trang thanh toán hiển thị đồng hồ đếm ngược và chặn thao tác khi hết giờ.
+
+\subsubsection{Trừ tồn kho vé phổ thông bằng cập nhật có điều kiện}\label{sec:5.1.2.4}
+
+Với vé phổ thông, không cần khóa từng vé; chỉ cần đảm bảo số vé đã bán không vượt tổng số. Việc trừ tồn kho được thực hiện bằng một câu lệnh cập nhật có điều kiện:
+
+\Needspace{4cm}
+\begin{lstlisting}[language=SQL]
+UPDATE "TicketType"
+SET "quantitySold" = "quantitySold" + $n
+WHERE id = $id AND "quantitySold" + $n <= "quantityTotal";
+-- 0 rows updated => sold out (het ve)
+\end{lstlisting}
+
+PostgreSQL tự khóa dòng trong thời gian thực thi câu lệnh, nên hai yêu cầu đồng thời không thể cùng vượt qua điều kiện. Thao tác trả lại tồn kho (khi đơn bị hủy) được bảo vệ bằng cờ \code{holdReleased} trên đơn hàng, vì trả lại tồn kho có thể được kích hoạt từ nhiều nơi (thanh toán thất bại, hết hạn giữ, khách hủy) – trả lại hai lần sẽ làm tồn kho hiển thị nhiều hơn thực tế.
+
+\subsubsection{Đối soát giữa Redis và PostgreSQL}\label{sec:5.1.2.5}
+
+Trạng thái \code{Seat.\allowbreak{}status} trong PostgreSQL chỉ là bản chiếu để truy vấn và thống kê; nguồn sự thật là Redis. Vì việc ghi lên Redis và PostgreSQL là hai thao tác riêng biệt, một sự cố giữa hai bước có thể làm chúng lệch nhau. Hai tác vụ định kỳ đảm bảo hệ thống luôn hội tụ về trạng thái đúng: tác vụ của booking-service chạy mỗi 10 giây, tìm các đơn quá hạn giữ chưa thanh toán, nhả ghế/tồn kho và xóa đơn; tác vụ của event-service chuyển các ghế \code{HELD} không còn khóa trên Redis về \code{AVAILABLE}. Cả hai đều lũy đẳng nên chạy trên nhiều bản sao cùng lúc vẫn an toàn.
+
+\subsubsection{Giới hạn số vé mỗi tài khoản}\label{sec:5.1.2.6}
+
+Để hạn chế phe vé gom vé, ban tổ chức có thể đặt giới hạn số vé mỗi tài khoản cho một sự kiện. Giới hạn được kiểm tra ngay khi giữ vé – trước khi chạm tới ghế nào – bằng cách đếm số vé trong các đơn đang chờ thanh toán, đã thanh toán và đã phát vé của tài khoản; vé đã bị chủ vé hủy không được tính.
+
+\subsection{Kết quả đạt được}\label{sec:5.1.3}
+
+Bộ kiểm thử \code{seat-{}\allowbreak{}lock.\allowbreak{}service.\allowbreak{}spec.\allowbreak{}ts} chạy trên một Redis thật, cho hai yêu cầu đồng thời tranh cùng một ghế và xác nhận chỉ đúng một yêu cầu thắng, giữ nhiều ghế theo đúng nguyên tắc tất cả hoặc không, và đơn này không thể nhả hay xác nhận ghế của đơn khác. Kịch bản kiểm thử tải \code{flash-{}\allowbreak{}sale.\allowbreak{}js} (Mục~\ref{sec:4.4}) kiểm tra cùng tính chất dưới tải lớn: yêu cầu thua cuộc nhận mã 409 thay vì giữ được vé \can{bổ sung số liệu lần chạy}. Thao tác giữ ghế chỉ chạm Redis – độ trễ dưới mili giây – nên không làm cạn kết nối cơ sở dữ liệu như khi dùng khóa hàng.
+
+\section{Đảm bảo tính đúng đắn của Saga khi thông điệp có thể bị lặp hoặc mất}\label{sec:5.2}
+
+\subsection{Vấn đề}\label{sec:5.2.1}
+
+Luồng phát hành vé trải qua ba dịch vụ, mỗi dịch vụ có cơ sở dữ liệu riêng, nên không thể dùng một giao dịch cơ sở dữ liệu bao trùm. Hệ thống dùng Saga kiểu biên đạo, nối các bước bằng RabbitMQ. Tuy nhiên RabbitMQ chỉ đảm bảo giao \textbf{ít nhất một lần}: nếu bên nhận xử lý xong nhưng mất kết nối trước khi kịp gửi xác nhận, thông điệp sẽ được giao lại. Một \code{Payment\allowbreak{}Succeeded} bị giao hai lần có thể dẫn tới hai bộ vé và hai email cho cùng một đơn. Ngược lại, cổng thanh toán cũng có thể gửi webhook trùng, gửi sai thứ tự, hoặc không gửi – khi đó khách đã bị trừ tiền nhưng hệ thống không biết. Cuối cùng, một thông điệp gây lỗi (poison message) nếu cứ được giao lại mãi sẽ làm tắc nghẽn hàng đợi của mọi khách hàng khác.
+
+\subsection{Giải pháp}\label{sec:5.2.2}
+
+\subsubsection{Bên nhận lũy đẳng}\label{sec:5.2.2.1}
+
+Mỗi thông điệp được bọc trong một phong bì có \code{eventId} là UUID. Mỗi dịch vụ tiêu thụ thông điệp có bảng \code{Processed\allowbreak{}Event} với ràng buộc duy nhất trên \code{eventId}. Trước khi thực hiện tác dụng, bên nhận ghi \code{eventId}; nếu vi phạm ràng buộc duy nhất thì đây là lần giao lặp và thông điệp được xác nhận rồi bỏ qua. Bên cạnh đó, các tác dụng quan trọng có thêm lớp bảo vệ thứ hai ở mức dữ liệu: chuyển trạng thái đơn chỉ thực hiện khi đơn đang ở trạng thái mong đợi (\code{PENDING\_\allowbreak{}PAYMENT}), và \code{Ticket.\allowbreak{}order\allowbreak{}Item\allowbreak{}Id} là khóa duy nhất nên một \code{OrderPaid} bị giao lặp không thể tạo bộ vé thứ hai.
+
+\subsubsection{Hàng đợi thư chết}\label{sec:5.2.2.2}
+
+Mỗi queue được khai báo kèm một dead-letter exchange. Khi handler ném lỗi, thông điệp bị từ chối (\code{nack} không giao lại) và được RabbitMQ chuyển sang queue \code{\textless{}tên queue\textgreater{}.\allowbreak{}dlq}, đồng thời chỉ số \code{dlq\allowbreak{}Messages\allowbreak{}Total} được tăng để cảnh báo. Thông điệp lỗi không chặn các thông điệp phía sau, và có thể được người vận hành xem xét, sửa nguyên nhân rồi đưa trở lại. Mỗi bên nhận chỉ lấy tối đa 10 thông điệp chưa xác nhận một lúc (\code{prefetch}) để không bị quá tải bộ nhớ khi hàng đợi dồn ứ.
+
+\subsubsection{Máy trạng thái thanh toán chỉ tiến và đối soát định kỳ}\label{sec:5.2.2.3}
+
+Trạng thái thanh toán chỉ có thể đi từ \code{PENDING} sang \code{SUCCEEDED} hoặc \code{FAILED}; hai trạng thái sau là trạng thái cuối. Webhook trùng là thao tác rỗng; webhook mâu thuẫn đến muộn được ghi nhận và bỏ qua. Webhook có chữ ký hoặc khóa API không hợp lệ bị từ chối.
+
+Để xử lý trường hợp webhook không bao giờ đến, \code{Reconciliation\allowbreak{}Service} chạy mỗi 2 phút, tìm các khoản thanh toán \code{PENDING} cũ hơn 2 phút và chủ động hỏi cổng thanh toán trạng thái thật (với SePay là tra cứu lịch sử giao dịch của tài khoản ngân hàng). Webhook vì thế chỉ là đường nhanh, không phải con đường duy nhất để một đơn hàng được thanh toán. Song song, trang thanh toán của khách hỏi định kỳ trạng thái đơn để tự chuyển trang khi đơn được xác nhận.
+
+\subsubsection{Khoản thanh toán đến sau khi đơn đã chết}\label{sec:5.2.2.4}
+
+Với thanh toán chuyển khoản, khách có thể bắt đầu chuyển tiền khi đồng hồ còn vài giây và tiền về sau khi đơn giữ chỗ đã bị xóa. Hệ thống không có luồng hoàn tiền tự động; thay vào đó, mọi trường hợp tiền về cho một đơn không còn tồn tại hoặc đã hủy đều được ghi vào nhật ký hoạt động chỉ-ghi-thêm (ví dụ hành động \code{order.\allowbreak{}paid\_\allowbreak{}after\_\allowbreak{}cancel}) để quản trị viên xử lý thủ công. Như vậy không khoản tiền nào bị “mất dấu”.
+
+\subsection{Kết quả đạt được}\label{sec:5.2.3}
+
+Hệ thống đạt được tính \textbf{nhất quán cuối cùng} với một phần đuôi cần can thiệp thủ công có giới hạn và luôn hiển thị rõ, thay vì giả định một giao dịch phân tán không có thật \cite{r32}. Tính chất này được kiểm tra bằng trường hợp kiểm thử số 6 ở Bảng~\ref{tab:4.10}: gửi lại thủ công một thông điệp \code{Payment\allowbreak{}Succeeded} từ giao diện quản trị RabbitMQ, kết quả mong đợi là đơn hàng chỉ có đúng một bộ vé và khách chỉ nhận một email.
+
+\section{Vé điện tử chống giả mạo có thể xác thực ngoại tuyến}\label{sec:5.3}
+
+\subsection{Vấn đề}\label{sec:5.3.1}
+
+Nếu mã QR chỉ chứa một chuỗi ngẫu nhiên tra trong cơ sở dữ liệu, mọi lượt quét đều cần kết nối mạng tới máy chủ – điều không đảm bảo ở cổng một sân vận động đông người. Thiết kế ban đầu của đồ án dùng chữ ký HMAC-SHA256 để máy soát vé tự kiểm tra QR. Tuy nhiên HMAC là mật mã đối xứng: thiết bị nào kiểm tra được chữ ký thì cũng phải giữ khóa bí mật, nghĩa là một máy soát vé bị đánh cắp có thể dùng khóa đó để \textbf{tạo vé giả hợp lệ}. Ngoài ra, chữ ký chỉ chứng minh vé là thật, không ngăn được việc một vé thật bị chụp màn hình và dùng hai lần, hay bị chuyển cho người khác dùng.
+
+\subsection{Giải pháp}\label{sec:5.3.2}
+
+\textbf{Chữ ký số bất đối xứng Ed25519.} Ticket-service ký nội dung vé bằng khóa riêng Ed25519 \cite{r13} – khóa này không bao giờ rời khỏi dịch vụ. Mã QR có định dạng:
+
+\begin{center}
+\code{TBX2.\allowbreak{}\textless{}kid\textgreater{}.\allowbreak{}\textless{}base64url(nội dung vé)\textgreater{}.\allowbreak{}\textless{}base64url(chữ ký)\textgreater{}}
+\end{center}
+
+trong đó nội dung vé gồm mã vé, mã sự kiện, mã chi tiết đơn, thời điểm phát hành, phiên bản QR và số CCCD của chủ vé. Máy soát vé chỉ cần \textbf{khóa công khai}, lấy từ \code{GET /\allowbreak{}tickets/\allowbreak{}signing-{}\allowbreak{}keys}; khóa công khai cho phép kiểm tra nhưng không cho phép tạo chữ ký, nên một thiết bị bị đánh cắp không thể tạo vé giả. Trường \code{kid} (định danh khóa) cho phép thay khóa định kỳ mà vé đã phát hành bằng khóa cũ vẫn kiểm tra được. Vé phát hành theo định dạng cũ (HMAC) vẫn được chấp nhận để không ảnh hưởng người đã mua.
+
+\textbf{Xác thực hai lớp khi soát vé.} Lớp thứ nhất là kiểm tra chữ ký – chạy được ngoại tuyến, loại ngay QR bị làm giả hoặc sửa đổi mà không cần chạm cơ sở dữ liệu. Lớp thứ hai là kiểm tra trạng thái trong cơ sở dữ liệu bằng một cập nhật có điều kiện \code{ISSUED} \ensuremath{\rightarrow} \code{USED}: lượt quét thứ hai của cùng một vé thật sẽ không cập nhật được dòng nào và bị từ chối kèm thời điểm đã check-in, nhờ đó phát hiện vé chụp màn hình dùng lại. Vé sai sự kiện và vé đã hủy cũng bị từ chối ở lớp này.
+
+\textbf{Gắn vé với danh tính.} Số CCCD của chủ vé được in vào nội dung đã ký. Khi soát vé, hệ thống đọc số CCCD từ nội dung đã ký để nhân viên đối chiếu với giấy tờ khi cần; khách chưa khai báo CCCD không thể giữ vé.
+
+\textbf{Thu hồi vé.} Mỗi vé có trường \code{qrVersion}. Khi vé bị hủy, vé chuyển sang \code{CANCELED}, nên mã QR cũ – dù chữ ký vẫn đúng – bị từ chối ở lớp kiểm tra cơ sở dữ liệu. Khi cần phát hành lại mã QR cho cùng một vé (ví dụ khi chủ vé xóa tài khoản và số CCCD phải được gỡ khỏi mã, Mục~\ref{sec:5.6}), phiên bản tăng lên và chỉ mã QR mang phiên bản mới nhất được chấp nhận.
+
+\subsection{Kết quả đạt được}\label{sec:5.3.3}
+
+Bộ kiểm thử \code{qr-{}\allowbreak{}signer.\allowbreak{}service.\allowbreak{}spec.\allowbreak{}ts} và \code{tickets.\allowbreak{}service.\allowbreak{}spec.\allowbreak{}ts} xác nhận: QR hợp lệ được cho vào đúng một lần; QR bị sửa nội dung, bị đổi số CCCD hoặc ký bằng khóa khác đều bị từ chối; hai lượt quét đồng thời của cùng một ảnh chụp màn hình chỉ một lượt thành công; QR định dạng cũ vẫn dùng được. So với thiết kế HMAC ban đầu, việc chuyển sang Ed25519 loại bỏ rủi ro rò rỉ khả năng tạo vé qua thiết bị soát vé mà không làm thay đổi trải nghiệm của khách.
+
+\section{Phòng chờ ảo công bằng cho các đợt mở bán lớn}\label{sec:5.4}
+
+\subsection{Vấn đề}\label{sec:5.4.1}
+
+Như đã phân tích ở Chương~\ref{chap:2}, khi mở bán một sự kiện “hot”, lượng người đến trong vài chục giây đầu có thể vượt xa khả năng xử lý của dịch vụ đặt vé và cơ sở dữ liệu. Mở rộng thêm bản sao không giải quyết được hoàn toàn vì giới hạn thật nằm ở tốc độ ghi của cơ sở dữ liệu và tranh chấp trên các khóa giữ ghế. Nếu để tất cả cùng vào, hệ thống chậm dần tới mức hết thời gian chờ hàng loạt – khách bị lỗi ngẫu nhiên, ai may mắn thì mua được, không còn công bằng. Một vấn đề khác: nếu phòng chờ chỉ bật khi ban tổ chức chủ động đánh dấu sự kiện là “nhu cầu cao”, thì những sự kiện bất ngờ “cháy vé” sẽ không được bảo vệ.
+
+\subsection{Giải pháp}\label{sec:5.4.2}
+
+Phiên bản đầu tiên của phòng chờ cho vào theo lô cố định (250 người mỗi 5 giây) và xếp hàng theo mã phiên ẩn danh của trình duyệt. Cách làm này có hai điểm yếu: một người mở nhiều tab hoặc nhiều trình duyệt là có nhiều chỗ trong hàng; và tốc độ cho vào cố định không phản ánh số người thực sự đang chọn vé, nên lúc thì quá nhiều người cùng tranh ghế, lúc thì chỗ trống bị bỏ phí. Phiên bản hiện tại được thiết kế lại trong event-service trên Redis với năm thành phần, tổng quan ở Hình~\ref{fig:5.1}:
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=1.00\linewidth]{figures/hinh-5-1.png}
+\caption{Kiến trúc phòng chờ ảo trên Redis}\label{fig:5.1}
+\end{figure}
+
+\textbf{Khi nào sự kiện đi qua phòng chờ.} Có ba điều kiện, chỉ cần một điều kiện đúng: ban tổ chức bật chế độ “nhu cầu cao”; sự kiện có tổng số vé vượt ngưỡng (mặc định 10.000 vé); hoặc sự kiện đột ngột nhận quá nhiều yêu cầu. Với điều kiện cuối, mỗi yêu cầu vào trang sự kiện, sơ đồ ghế và mỗi lần giữ vé được đếm vào một bộ đếm theo giây trên Redis; khi vượt ngưỡng (mặc định 120 yêu cầu/giây), sự kiện bị chuyển sang chế độ phòng chờ trong 300 giây, được gia hạn nếu đám đông còn tiếp tục đến và tự tắt khi tải giảm. Nhờ vậy những sự kiện bất ngờ “cháy vé” cũng được bảo vệ.
+
+\textbf{Mỗi tài khoản một chỗ trong hàng.} Phòng chờ mở trước giờ mở bán 120 phút; trang sự kiện vẫn xem được bình thường, chỉ phần mua vé chuyển thành nút “Vào phòng chờ”. Muốn vào hàng phải đăng nhập. Hàng đợi là một sorted set có khóa là \textbf{mã người dùng} và điểm số là thời điểm vào hàng; lệnh \code{ZADD NX} đảm bảo tải lại trang không làm mất chỗ hay chen lên trước. Vì mỗi tài khoản chỉ có một phiên đăng nhập hoạt động (Mục~\ref{sec:5.7}), mỗi người chỉ có đúng một chỗ. Vị trí trong hàng được hiển thị ngay cùng đồng hồ đếm ngược tới giờ mở bán.
+
+\textbf{Cho vào theo số chỗ trống, không theo tốc độ cố định.} Không ai được cho vào trước giờ mở bán. Từ lúc mở bán, tối đa N người (mặc định 1.000) được chọn vé cùng lúc; tập người đang chọn vé là một sorted set khác với điểm số là thời điểm hết lượt. Một chỗ được giải phóng khi người đó giữ vé thành công (booking-service gọi \code{POST /\allowbreak{}internal/\allowbreak{}waiting-{}\allowbreak{}room/\allowbreak{}:\allowbreak{}event\allowbreak{}Id/\allowbreak{}complete}), khi người đó rời đi, hoặc khi hết lượt 600 giây. Người đầu hàng được cho vào ngay khi có chỗ trống. Một sự kiện đã hết vé sẽ ngừng cho người vào, và những người còn trong hàng được báo “đã hết vé” thay vì phải chờ vô ích. Thời gian chờ ước tính được tính bằng vị trí trong hàng chia cho số người đã được cho vào trong phút trước.
+
+\textbf{Rời hàng thì mất chỗ.} Trang phòng chờ hỏi trạng thái định kỳ, và lời hỏi này đóng vai trò nhịp tim. Người không hỏi trạng thái trong 90 giây (đủ dài cho một tab chạy nền vốn chỉ được hỏi mỗi phút một lần) bị loại khỏi hàng và phải vào lại từ cuối. Nhờ đó những người đã bỏ đi không chiếm chỗ của người đang thật sự chờ.
+
+\textbf{Tác vụ cho vào là duy nhất và chặn cả đường giữ vé.} Cứ mỗi 2 giây, mỗi bản sao event-service thử lấy khóa \code{SET NX PX 1500}; chỉ bản sao thắng mới dọn hàng và cho người vào trong nhịp đó. Thời gian sống của khóa ngắn hơn chu kỳ nên không cần mở khóa thủ công. Ngoài ra, chỉ người đã được cho vào mới đọc được trạng thái sơ đồ ghế và giữ được vé: booking-service kiểm tra điều này \textbf{trước khi} giữ vé, và vì đây là phép kiểm tra rẻ nhất nên được đặt lên đầu, trước cả việc tra CCCD. Nếu chỉ chặn trang giao diện, một bot có thể gọi thẳng API giữ vé để vượt hàng.
+
+\subsection{Kết quả đạt được}\label{sec:5.4.3}
+
+Theo thiết kế, số người cùng chọn vé không bao giờ vượt quá N, nên tải lên đường giữ vé và cơ sở dữ liệu bị chặn trên bởi một con số đã biết trước, bất kể có bao nhiêu người xếp hàng. Thứ tự vào là “đến trước được vào trước” theo tài khoản, và không ai được cho vào một sự kiện đã hết vé. Các lần đo k6 trước đây với phiên bản phòng chờ đầu tiên cho thấy khi không có phòng chờ, đường giữ vé xuống cấp ở khoảng 400 yêu cầu/giây, còn khi có phòng chờ, phần tải vượt được trả về nhanh với p95 khoảng 10–40 ms. Các kịch bản k6 (\code{waiting-{}\allowbreak{}room.\allowbreak{}js}, \code{queue-{}\allowbreak{}compare.\allowbreak{}js}) cần được cập nhật để dùng tài khoản đăng nhập trước khi đo lại phiên bản mới. \can{Chạy lại k6 với phiên bản phòng chờ mới và chèn biểu đồ so sánh.}
+
+\section{Hệ gợi ý sự kiện lai}\label{sec:5.5}
+
+\subsection{Vấn đề}\label{sec:5.5.1}
+
+Ở trang chi tiết sự kiện, gợi ý “Có thể bạn cũng thích” giúp khách khám phá thêm sự kiện. Gợi ý chỉ dựa trên cùng danh mục thì quá thô (mọi sự kiện âm nhạc đều “giống nhau”); lọc cộng tác thuần túy thì gặp vấn đề khởi động lạnh – sự kiện mới đăng chưa có ai tương tác nên không bao giờ được gợi ý. Ngoài ra, mô tả sự kiện là tiếng Việt có dấu, viết tự do, có định dạng Markdown.
+
+\subsection{Giải pháp}\label{sec:5.5.2}
+
+Đồ án xây dựng một hệ gợi ý lai \cite{r33} viết dưới dạng các hàm thuần (không truy cập cơ sở dữ liệu) để có thể kiểm thử đơn vị. Điểm gợi ý của một sự kiện ứng viên $j$ đối với sự kiện đang xem $i$ được tính theo Công thức~\eqref{eq:rec}:
+
+\begin{equation}\label{eq:rec}
+\begin{split}
+\mathrm{score}(i,j) ={}& 0{,}50\,\mathrm{content}(i,j) + 0{,}25\,\mathrm{collab}(i,j) + 0{,}10\,\mathrm{city}(i,j)\\
+&+ 0{,}10\,\mathrm{price}(i,j) + 0{,}05\,\mathrm{soon}(j)
+\end{split}
+\end{equation}
+
+trong đó:
+
+\begin{itemize}
+  \item $\mathrm{content}(i,j)$ là độ tương đồng cosine giữa hai vector TF-IDF \cite{r34} của sự kiện. Văn bản được chuẩn hóa: chuyển chữ thường, bỏ dấu tiếng Việt (“đ” \ensuremath{\rightarrow} “d”), bỏ cú pháp Markdown và dấu câu, loại từ dừng và từ một ký tự. Các trường được đánh trọng số khác nhau – chung danh mục hoặc chung nghệ sĩ có ý nghĩa hơn nhiều so với chung một từ trong mô tả.
+  \item $\mathrm{collab}(i,j)$ là độ tương đồng cosine item–item giữa hai tập người dùng đã lưu yêu thích hai sự kiện:
+
+\begin{equation}
+\mathrm{collab}(i,j)=\frac{|F_i\cap F_j|}{\sqrt{|F_i|\cdot|F_j|}}
+\end{equation}
+
+với $F_i$ là tập người dùng yêu thích sự kiện $i$.
+  \item $\mathrm{city}(i,j)$ bằng 1 nếu hai sự kiện cùng tỉnh/thành phố, ngược lại bằng 0.
+  \item $\mathrm{price}(i,j)=\max\bigl(0,\;1-|\ln(p_i/p_j)|\bigr)$ đo mức gần nhau về giá vé, dùng tỉ lệ logarit để chênh lệch 100 nghìn đồng ở vé rẻ có ý nghĩa hơn ở vé đắt.
+  \item $\mathrm{soon}(j)$ ưu tiên các sự kiện sắp diễn ra.
+\end{itemize}
+
+Thành phần nội dung chiếm trọng số lớn nhất nên sự kiện mới vẫn được gợi ý ngay; thành phần cộng tác tăng dần ảnh hưởng khi có dữ liệu yêu thích. Sau khi xếp hạng, một bước đa dạng hóa nhẹ đảm bảo một ban tổ chức không chiếm hết các vị trí gợi ý. Kết quả được lưu đệm trên Redis 10 phút.
+
+\subsection{Kết quả đạt được}\label{sec:5.5.3}
+
+Bộ kiểm thử \code{recommender.\allowbreak{}spec.\allowbreak{}ts} xác nhận các tính chất mong muốn: tách từ tiếng Việt bỏ dấu và loại từ dừng đúng; sự kiện tương đồng nội dung được xếp trên sự kiện không liên quan và không bao giờ gợi ý chính sự kiện đang xem; đồng yêu thích có thể nâng một sự kiện vốn không tương đồng nội dung lên; một ban tổ chức bị giới hạn số vị trí; các bản đăng trùng của cùng một buổi diễn bị loại. Vì toàn bộ tính toán là các hàm thuần trên tập ứng viên nhỏ (các sự kiện đang mở bán), chi phí tính toán không đáng kể và không cần hạ tầng học máy riêng.
+
+\section{Bảo vệ dữ liệu cá nhân: mã hóa khi lưu trữ và quyền được xóa}\label{sec:5.6}
+
+\subsection{Vấn đề}\label{sec:5.6.1}
+
+Để gắn vé với danh tính người mua, hệ thống thu thập số điện thoại, số CCCD và ngày sinh của khách hàng. Đây là những dữ liệu cá nhân nhạy cảm: nếu cơ sở dữ liệu hoặc một bản sao lưu bị lộ, kẻ tấn công có ngay danh sách số CCCD gắn với họ tên và email của hàng nghìn người. Mã hóa toàn bộ đĩa không giải quyết được vấn đề này vì dữ liệu vẫn ở dạng rõ đối với bất kỳ ai đọc được cơ sở dữ liệu. Tuy nhiên mã hóa từng trường lại gây ra một khó khăn kỹ thuật: số điện thoại phải là duy nhất và phải tìm kiếm được, trong khi hai lần mã hóa cùng một số cho ra hai chuỗi khác nhau. Bên cạnh đó, người dùng cần có quyền xóa tài khoản, nhưng đơn hàng và vé của họ vẫn phải được giữ lại để đối soát doanh thu với ban tổ chức, và số CCCD của họ đang nằm trong mã QR đã ký trên vé.
+
+\subsection{Giải pháp}\label{sec:5.6.2}
+
+\textbf{Mã hóa từng trường bằng AES-256-GCM.} User-service mã hóa số điện thoại, số CCCD và ngày sinh trước khi ghi xuống cơ sở dữ liệu. Mỗi giá trị dùng một vector khởi tạo ngẫu nhiên 12 byte và được lưu dưới dạng \code{enc:\allowbreak{}v1:\allowbreak{}\textless{}iv\textgreater{}.\allowbreak{}\textless{}bản mã\textgreater{}.\allowbreak{}\textless{}thẻ xác thực\textgreater{}}. Thẻ xác thực của chế độ GCM đảm bảo một giá trị bị sửa trong cơ sở dữ liệu sẽ bị phát hiện khi giải mã, thay vì giải mã ra dữ liệu rác. Việc mã hóa và giải mã được đặt trong một \textbf{phần mở rộng của Prisma Client}: mọi thao tác ghi đều tự mã hóa, mọi thao tác đọc đều tự giải mã, nên không có chỗ nào trong mã nguồn có thể quên mã hóa. Yêu cầu đăng ký đang chờ xác nhận email và lời mời đối tác cũng được mã hóa theo cùng cách.
+
+\textbf{Chỉ mục mù cho số điện thoại.} Để kiểm tra trùng và tìm kiếm, số điện thoại được chuẩn hóa rồi băm bằng HMAC-SHA256 với một khóa riêng, lưu ở cột \code{phoneHash} có ràng buộc duy nhất. Hai số giống nhau cho cùng một giá trị băm, nhưng không thể suy ngược ra số điện thoại nếu không có khóa. Quản trị viên tìm người dùng bằng cách nhập đầy đủ số điện thoại.
+
+\textbf{Quản lý khóa.} Khóa mã hóa và khóa băm được dẫn xuất bằng HKDF-SHA256 từ một bí mật duy nhất \code{PII\_\allowbreak{}ENCRYPTION\_\allowbreak{}KEY}, với hai nhãn khác nhau. Ở môi trường production, user-service từ chối khởi động nếu thiếu bí mật này. Khi khởi động, dịch vụ mã hóa các dòng cũ còn ở dạng rõ \textbf{trước khi} bắt đầu nhận yêu cầu, nên dữ liệu có từ trước khi có tính năng này cũng được bảo vệ.
+
+\textbf{Xóa tài khoản sau 30 ngày chờ.} Khách hàng gửi yêu cầu xóa tài khoản; hệ thống đăng xuất mọi thiết bị và gửi email báo ngày tài khoản sẽ bị xóa (30 ngày sau). Trong thời gian chờ, một lần đăng nhập đúng mật khẩu sẽ bị từ chối với mã \code{ACCOUNT\_\allowbreak{}PENDING\_\allowbreak{}DELETION}, và trang đăng nhập đưa ra lựa chọn “Khôi phục tài khoản”: hệ thống gửi một liên kết dùng một lần để hủy yêu cầu xóa. Mỗi giờ, một tác vụ định kỳ \textbf{ẩn danh hóa} các tài khoản đã quá hạn: dòng dữ liệu và mã người dùng được giữ lại để đơn hàng và vé vẫn tham chiếu được, nhưng email được thay bằng địa chỉ giả, các trường cá nhân bị xóa, phiên và token bị thu hồi. Sau đó user-service phát sự kiện \code{UserDeleted}; ticket-service nhận sự kiện này và ký lại mã QR của các vé thuộc người dùng đó \textbf{không kèm số CCCD}. Bên nhận ghi \code{Processed\allowbreak{}Event} như mọi bên nhận khác, nên việc giao lặp thông điệp không gây xử lý trùng.
+
+\subsection{Kết quả đạt được}\label{sec:5.6.3}
+
+Một bản sao cơ sở dữ liệu của user-service bị lộ không chứa số điện thoại, số CCCD hay ngày sinh ở dạng rõ. Ràng buộc duy nhất và tìm kiếm theo số điện thoại vẫn hoạt động. Người dùng có thể xóa tài khoản và thay đổi quyết định trong 30 ngày; sau thời hạn đó dữ liệu cá nhân bị xóa ở cả user-service và trong mã QR, trong khi số liệu doanh thu và lịch sử vé của ban tổ chức không bị ảnh hưởng. Điểm cần lưu ý trong vận hành: mất hoặc đổi \code{PII\_\allowbreak{}ENCRYPTION\_\allowbreak{}KEY} làm toàn bộ dữ liệu đã mã hóa không đọc được, nên bí mật này phải được sao lưu cẩn thận như chính cơ sở dữ liệu.
+
+\section{Quản lý phiên và API Gateway là ranh giới tin cậy duy nhất}\label{sec:5.7}
+
+\subsection{Vấn đề}\label{sec:5.7.1}
+
+JWT \cite{r35} có ưu điểm là được kiểm tra cục bộ, không cần hỏi dịch vụ người dùng ở mỗi yêu cầu. Nhược điểm là một token đã phát hành vẫn hợp lệ tới khi hết hạn: khi người dùng đăng xuất, đổi mật khẩu hoặc bị quản trị viên khóa tài khoản, token cũ vẫn dùng được. Trong kiến trúc microservice còn có thêm rủi ro: nếu mỗi dịch vụ tự kiểm tra token, logic bảo mật bị lặp lại bảy lần và dễ sai lệch; nếu các dịch vụ tin header danh tính, kẻ tấn công có thể tự gửi header giả.
+
+\subsection{Giải pháp}\label{sec:5.7.2}
+
+Mỗi token truy cập mang một mã phiên (\code{sid}). User-service là nơi duy nhất ghi trạng thái phiên lên Redis (\code{auth:\allowbreak{}session:\allowbreak{}\textless{}sid\textgreater{}}), và mỗi tài khoản chỉ có một phiên hoạt động: đăng nhập mới, đăng xuất hoặc bị khóa đều thu hồi phiên cũ ngay lập tức. Refresh token được xoay vòng sau mỗi lần dùng; nếu một refresh token cũ (đã bị thay) được dùng lại – dấu hiệu token bị đánh cắp – toàn bộ phiên bị thu hồi.
+
+API Gateway kiểm tra chữ ký JWT, từ chối token \code{alg:\allowbreak{} none}, kiểm tra phiên còn hoạt động trên Redis, rồi \textbf{xóa mọi header danh tính do máy khách gửi lên} và thay bằng danh tính đã xác thực. Nếu không kết nối được Redis, gateway từ chối yêu cầu (fail closed) thay vì cho qua. Các dịch vụ phía sau chỉ đọc header từ gateway. Gateway cũng chặn mọi đường dẫn \code{/\allowbreak{}internal/\allowbreak{}} từ bên ngoài (kể cả các biến thể như mã hóa phần trăm hay dấu gạch chéo kép), giới hạn tần suất theo tuyến và tạm khóa đăng nhập 15 phút sau 5 lần sai mật khẩu liên tiếp từ một địa chỉ IP – chỉ tính lần sai nên người dùng bình thường không bao giờ bị chặn.
+
+\subsection{Kết quả đạt được}\label{sec:5.7.3}
+
+Bộ kiểm thử \code{gateway-{}\allowbreak{}security.\allowbreak{}spec.\allowbreak{}ts} xác nhận: header danh tính giả bị loại bỏ; token của phiên đã đăng xuất bị từ chối; thiết bị cũ được báo rõ là đã bị thay bởi lần đăng nhập mới; gateway từ chối khi kho phiên không truy cập được. Toàn bộ logic xác thực tập trung tại một nơi, các dịch vụ nghiệp vụ không cần biết tới JWT.
+
+\end{document}

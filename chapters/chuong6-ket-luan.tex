@@ -1,0 +1,48 @@
+\documentclass[../main.tex]{subfiles}
+\begin{document}
+
+\chapter{KẾT LUẬN VÀ HƯỚNG PHÁT TRIỂN}\label{chap:6}
+
+\section{Kết luận}\label{sec:6.1}
+
+Đồ án đã khảo sát, phân tích, thiết kế và xây dựng thành công \textbf{EventPass} – một nền tảng bán vé sự kiện trực tuyến theo kiến trúc microservice, phục vụ bốn nhóm người dùng là khách hàng, ban tổ chức, quản trị viên và nhân viên soát vé.
+
+So với các nền tảng đã khảo sát ở Chương~\ref{chap:2}, hệ thống của đồ án đáp ứng đầy đủ các chức năng cốt lõi của một nền tảng bán vé: tìm kiếm và xem sự kiện, hai mô hình bán vé (vé phổ thông và chọn ghế trên sơ đồ) với nhiều suất diễn, giữ vé có đồng hồ đếm ngược, đăng ký có xác thực email, thanh toán bằng chuyển khoản VietQR và PayPal, vé điện tử mã QR, soát vé tại cổng, công cụ dựng sơ đồ ghế, quy trình duyệt sự kiện, thống kê bán vé và giao diện đa ngôn ngữ. Đồ án cũng có những điểm mà các nền tảng phổ biến trong nước chưa thể hiện rõ: phòng chờ ảo công bằng tự kích hoạt theo lưu lượng, vé gắn với số CCCD của chủ vé và có chữ ký số kiểm tra được ngoại tuyến, dữ liệu cá nhân được mã hóa khi lưu trữ. Hệ thống đã được triển khai thật và tự động cập nhật mỗi khi mã nguồn thay đổi.
+
+Về mặt kỹ thuật, những đóng góp chính của đồ án gồm:
+
+\begin{itemize}
+  \item \textbf{Không bán trùng ghế.} Khi khách giữ ghế, hệ thống khóa ghế đó trên Redis trong 10 phút. Hai người bấm cùng lúc thì chỉ một người giữ được, và chỉ đơn hàng đang giữ ghế mới được xác nhận mua. Với vé không chọn ghế, hệ thống chỉ bán khi số vé còn đủ.
+  \item \textbf{Mỗi khoản thanh toán chỉ tạo ra một bộ vé.} Sau khi khách trả tiền, các dịch vụ báo tin cho nhau qua RabbitMQ theo mẫu Saga. Tin bị gửi lặp thì được bỏ qua, tin xử lý lỗi được tách sang hàng đợi riêng. Cứ 2 phút, hệ thống hỏi lại cổng thanh toán về những giao dịch chưa có kết quả.
+  \item \textbf{Chống vé giả và vé dùng lại.} Mã QR của vé có chữ ký số Ed25519, nên nếu nội dung bị sửa thì hệ thống phát hiện được. Mỗi vé chỉ được check-in một lần; người dùng lại ảnh chụp màn hình của vé sẽ bị từ chối.
+  \item \textbf{Phòng chờ khi có đông người mua.} Mỗi tài khoản có một chỗ trong hàng, ai đến trước được vào trước. Khi có người mua xong hoặc rời đi thì người tiếp theo được vào. Phòng chờ tự bật khi lượng truy cập tăng đột ngột và ngừng cho vào khi hết vé.
+  \item \textbf{Bảo vệ dữ liệu cá nhân.} Số điện thoại, số CCCD và ngày sinh được mã hóa bằng AES-256-GCM trước khi lưu. Khi tài khoản bị xóa, thông tin cá nhân được gỡ khỏi hệ thống và khỏi mã QR, còn đơn hàng vẫn được giữ để đối soát.
+  \item \textbf{Gợi ý sự kiện phù hợp.} Hệ thống gợi ý những sự kiện có nội dung gần giống sự kiện đang xem (so sánh bằng TF-IDF) và những sự kiện thường được cùng một nhóm người dùng lưu yêu thích.
+  \item \textbf{Kiểm tra đăng nhập tại một nơi.} Mọi yêu cầu gọi API đều đi qua API Gateway để kiểm tra đăng nhập. Khi người dùng đăng xuất hoặc tài khoản bị khóa, phiên đăng nhập hết hiệu lực ngay.
+\end{itemize}
+
+Bên cạnh kết quả, đồ án còn những hạn chế cần nói rõ:
+
+\begin{itemize}
+  \item \textbf{Số liệu tải đo ở quy mô thu nhỏ.} Các phép đo hiệu năng được thực hiện trên một máy phát triển với mỗi dịch vụ một bản sao. Năng lực ở quy mô thiết kế (khoảng 20.000 người mua đồng thời) mới được tính toán trên lý thuyết, chưa được kiểm chứng trên môi trường nhiều nút.
+  \item \textbf{Triển khai mới ở mức một máy chủ.} Hệ thống production chạy bằng Docker Compose trên một máy; tệp cấu hình Docker Swarm với cơ chế tự phục hồi và tự mở rộng đã được viết sẵn nhưng chưa được kiểm chứng bằng một đợt triển khai nhiều nút.
+  \item \textbf{Kịch bản kiểm thử tải của phòng chờ chưa được cập nhật} cho phiên bản phòng chờ mới yêu cầu đăng nhập, nên phiên bản này chưa có số đo hiệu năng.
+  \item \textbf{Hai cổng VNPay và MoMo chưa được bật} trên trang thanh toán vì cần tài khoản doanh nghiệp; PayPal đang chạy ở môi trường sandbox.
+  \item \textbf{Một số cơ chế chịu tải mới ở mức thiết kế:} bộ nhớ đệm đọc xuyên (read-through cache) trên Redis cho trang sự kiện, cảnh báo tự động khi hàng đợi thư chết có thông điệp, và số người được chọn vé cùng lúc trong phòng chờ tự thích ứng theo độ trễ của hệ thống phía sau (hiện là một con số cố định).
+  \item \textbf{Redis và RabbitMQ là điểm lỗi đơn} trong cấu hình hiện tại (một nút). Hệ thống được thiết kế để từ chối giữ vé khi Redis không khả dụng (fail closed) thay vì mạo hiểm bán trùng, nhưng điều đó đồng nghĩa với việc ngừng bán vé trong thời gian sự cố.
+  \item \textbf{Không có luồng hoàn tiền tự động.} Các khoản thanh toán gặp sự cố (tiền về sau khi đơn đã hủy, mất giữ chỗ lúc xác nhận) được ghi nhận để quản trị viên xử lý thủ công.
+\end{itemize}
+
+\section{Hướng phát triển}\label{sec:6.2}
+
+Trên cơ sở những kết quả và hạn chế nêu trên, hệ thống có thể được phát triển tiếp theo các hướng sau.
+
+\textbf{Hoàn thiện khả năng chịu tải và vận hành.} Triển khai Docker Swarm nhiều nút hoặc chuyển sang Kubernetes trên đám mây; chạy kiểm thử tải ở quy mô thiết kế để có số liệu thực nghiệm cho tốc độ cho vào phòng chờ; bổ sung bộ nhớ đệm đọc xuyên cho trang sự kiện và sơ đồ ghế; dùng Redis Sentinel hoặc dịch vụ Redis có quản lý và cụm RabbitMQ ba nút với quorum queue để loại bỏ điểm lỗi đơn; xây dựng bảng điều khiển Prometheus/Grafana và cảnh báo tự động cho hàng đợi thư chết, độ trễ p99 và sai lệch đối soát.
+
+\textbf{Mở rộng chức năng.} Xây dựng luồng hoàn tiền có kiểm duyệt cho trường hợp sự kiện bị hủy hoặc dời lịch; bật thanh toán thật qua PayPal, VNPay và MoMo; ứng dụng soát vé riêng trên điện thoại hỗ trợ soát vé ngoại tuyến hoàn toàn rồi đồng bộ sau; thông báo qua SMS và thông báo đẩy; chương trình khách hàng thân thiết; tích hợp thêm các ví điện tử phổ biến khác.
+
+\textbf{Chống gian lận nâng cao.} Phát hiện các nhóm tài khoản có hành vi mua gom bất thường (cùng phương thức thanh toán, cùng thiết bị); đưa bước xác minh CAPTCHA ghép mảnh (đã có sẵn ở event-service) vào luồng giữ vé và vào phòng chờ; xác minh danh tính chủ vé bằng eKYC thay cho việc chỉ khai báo số CCCD.
+
+\textbf{Cải thiện gợi ý.} Thu thập thêm tín hiệu hành vi (lượt xem, lượt mua) để huấn luyện mô hình gợi ý cá nhân hóa theo người dùng thay vì chỉ theo sự kiện đang xem.
+
+\end{document}

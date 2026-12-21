@@ -1,0 +1,114 @@
+\documentclass[../main.tex]{subfiles}
+\begin{document}
+
+\chapter{NỀN TẢNG LÝ THUYẾT VÀ CÔNG NGHỆ SỬ DỤNG}\label{chap:3}
+
+Chương~\ref{chap:2} đã xác định các yêu cầu chức năng và phi chức năng của hệ thống. Chương này giới thiệu các công nghệ được lựa chọn để hiện thực những yêu cầu đó, cùng lý do lựa chọn và vai trò của từng công nghệ trong hệ thống. Bảng~\ref{tab:3.1} ở cuối chương tổng hợp toàn bộ công nghệ sử dụng.
+
+\section{Kiến trúc microservice}\label{sec:3.1}
+
+Kiến trúc microservice là cách tổ chức một ứng dụng thành tập hợp các dịch vụ nhỏ, mỗi dịch vụ đảm nhận một miền nghiệp vụ, chạy trong tiến trình riêng, có dữ liệu riêng và giao tiếp với nhau qua mạng \cite{r14}. So với kiến trúc nguyên khối (monolith), microservice cho phép mở rộng riêng phần chịu tải nặng (trong bài toán bán vé là dịch vụ đặt vé lúc mở bán), cô lập lỗi giữa các phần và triển khai độc lập từng phần. Đổi lại, microservice đặt ra những bài toán khó của hệ phân tán: không còn giao dịch cơ sở dữ liệu xuyên suốt, thông điệp có thể bị trễ, mất hoặc lặp, và một dịch vụ chậm có thể kéo theo các dịch vụ khác.
+
+Đồ án lựa chọn microservice chính vì những bài toán khó này là trọng tâm của một hệ thống bán vé. Hai mẫu thiết kế quan trọng được áp dụng là \textbf{Database per Service} – mỗi dịch vụ sở hữu cơ sở dữ liệu riêng, dịch vụ khác chỉ tham chiếu bằng định danh – và \textbf{Saga} \cite{r11}, \cite{r15} – thay giao dịch phân tán bằng một chuỗi giao dịch cục bộ nối với nhau bằng sự kiện, mỗi bước có hành động bù trừ khi cần.
+
+\section{NestJS và TypeScript cho phía máy chủ}\label{sec:3.2}
+
+NestJS \cite{r7} là framework Node.js viết bằng TypeScript, tổ chức ứng dụng thành các module, sử dụng tiêm phụ thuộc (dependency injection) và decorator, có phong cách gần với Spring Boot của Java. TypeScript \cite{r16} bổ sung hệ thống kiểu tĩnh cho JavaScript, giúp phát hiện lỗi ngay khi biên dịch.
+
+Lý do lựa chọn NestJS gồm: (1) dùng chung một ngôn ngữ TypeScript cho cả bảy ứng dụng phía máy chủ và giao diện, giảm chi phí chuyển đổi ngữ cảnh và cho phép chia sẻ định nghĩa kiểu của thông điệp giữa các dịch vụ; (2) cấu trúc module, controller, service, guard, interceptor rõ ràng, giúp bảy dịch vụ có cùng một bố cục dễ đọc; (3) hệ sinh thái có sẵn cho các nhu cầu của đồ án: kiểm tra dữ liệu đầu vào (\code{class-{}\allowbreak{}validator}), tài liệu API tự động (\code{@\allowbreak{}nestjs/\allowbreak{}swagger}), tác vụ định kỳ (\code{@\allowbreak{}nestjs/\allowbreak{}schedule}), WebSocket (\code{@\allowbreak{}nestjs/\allowbreak{}websockets}) và kiểm thử (Jest). Nền tảng Node.js với mô hình vào/ra bất đồng bộ cũng phù hợp với tải chủ yếu là vào/ra (gọi cơ sở dữ liệu, Redis, dịch vụ khác) của hệ thống.
+
+\section{PostgreSQL và Prisma ORM}\label{sec:3.3}
+
+PostgreSQL \cite{r8} là hệ quản trị cơ sở dữ liệu quan hệ mã nguồn mở, hỗ trợ đầy đủ giao dịch ACID, ràng buộc toàn vẹn, kiểu dữ liệu \code{DECIMAL} chính xác cho tiền tệ, kiểu \code{JSONB} và trigger. Dữ liệu của hệ thống bán vé có tính quan hệ cao (sự kiện – suất diễn – hạng vé, sơ đồ – khu vực – ghế, đơn hàng – chi tiết đơn) và yêu cầu nhất quán chặt trong phạm vi một dịch vụ, nên cơ sở dữ liệu quan hệ là lựa chọn phù hợp. Hệ thống dùng sáu cơ sở dữ liệu PostgreSQL độc lập, mỗi dịch vụ một cơ sở dữ liệu.
+
+Prisma \cite{r9} là ORM thế hệ mới cho TypeScript: lược đồ dữ liệu được khai báo trong một tệp \code{schema.\allowbreak{}prisma}, từ đó Prisma sinh ra mã truy vấn có kiểu tĩnh đầy đủ và quản lý migration. Mỗi dịch vụ có tệp lược đồ và thư mục migration riêng, khớp với nguyên tắc Database per Service. Với những thao tác cần nguyên tử như trừ tồn kho vé phổ thông, hệ thống dùng câu lệnh \code{UPDATE} có điều kiện thông qua Prisma để cơ sở dữ liệu tự đảm bảo không bán vượt.
+
+\section{Redis}\label{sec:3.4}
+
+Redis \cite{r12} là kho dữ liệu khóa – giá trị lưu trên bộ nhớ, đơn luồng, có độ trễ dưới mili giây và hỗ trợ thời gian sống (TTL) cho từng khóa. Đặc tính quan trọng nhất đối với đồ án là Redis thực thi từng lệnh – và từng \textbf{Lua script} – một cách nguyên tử: không có lệnh nào của máy khách khác chen vào giữa. Trong hệ thống, Redis đảm nhận nhiều vai trò:
+
+\begin{itemize}
+  \item \textbf{Giữ ghế:} mỗi ghế đang được giữ là một khóa \code{seat:\allowbreak{}hold:\allowbreak{}\textless{}seat\allowbreak{}Id\textgreater{}} có giá trị là mã đơn hàng và TTL 10 phút; lệnh \code{SET .\allowbreak{}.\allowbreak{}.\allowbreak{} NX EX} đảm bảo chỉ một đơn giữ được ghế, TTL đảm bảo ghế tự nhả khi khách bỏ dở.
+  \item \textbf{Phòng chờ ảo:} hàng đợi được lưu bằng sorted set, điểm số là thời điểm đến, nhờ đó thứ tự xếp hàng là FIFO chặt chẽ.
+  \item \textbf{Phiên đăng nhập:} trạng thái phiên \code{auth:\allowbreak{}session:\allowbreak{}\textless{}sid\textgreater{}} được API Gateway kiểm tra ở mỗi yêu cầu, cho phép thu hồi phiên ngay lập tức.
+  \item \textbf{Bộ đếm giới hạn tần suất, bộ nhớ đệm} của gợi ý sự kiện và các khóa điều phối giữa nhiều bản sao dịch vụ.
+\end{itemize}
+
+\section{RabbitMQ}\label{sec:3.5}
+
+RabbitMQ \cite{r10} là hệ thống môi giới thông điệp (message broker) cài đặt giao thức AMQP. Bên gửi đẩy thông điệp vào một \textit{exchange} kèm một \textit{routing key}; exchange định tuyến thông điệp tới các \textit{queue} đã đăng ký; bên nhận lấy thông điệp từ queue và gửi xác nhận (ack) sau khi xử lý xong. Nếu bên nhận gặp lỗi hoặc mất kết nối trước khi ack, thông điệp được giao lại – tức RabbitMQ đảm bảo giao \textbf{ít nhất một lần}.
+
+Đồ án chọn RabbitMQ thay vì Kafka vì: mô hình exchange/queue phù hợp trực tiếp với luồng Saga (mỗi dịch vụ phát một exchange dạng topic, mỗi bên nhận có queue riêng tên \code{\textless{}dịch vụ nhận\textgreater{}.\allowbreak{}\textless{}tên sự kiện\textgreater{}}); hỗ trợ sẵn hàng đợi thư chết (dead-letter exchange) cho thông điệp xử lý lỗi; và dễ vận hành hơn ở quy mô của đồ án. Kafka phù hợp hơn khi cần lưu trữ và phát lại luồng sự kiện khối lượng rất lớn, điều không cần thiết ở đây.
+
+\section{React, Vite và TanStack Query cho giao diện}\label{sec:3.6}
+
+React \cite{r3} là thư viện xây dựng giao diện theo mô hình component, kết hợp TypeScript để có kiểm tra kiểu trên toàn bộ giao diện. Vite \cite{r4} là công cụ build cho phép khởi động máy chủ phát triển và cập nhật nóng gần như tức thời; Vite cũng hỗ trợ \textit{mode} để cùng một mã nguồn được build thành bốn trang khác nhau cho bốn vai trò.
+
+TanStack Query \cite{r5} quản lý dữ liệu lấy từ máy chủ: bộ nhớ đệm, tự động lấy lại, thử lại khi lỗi và hỏi định kỳ (polling). Nhờ đó giao diện không cần một kho trạng thái toàn cục như Redux – trạng thái toàn cục duy nhất phía máy khách là thông tin đăng nhập. Tính năng hỏi định kỳ được dùng cho trạng thái sơ đồ ghế và trạng thái đơn hàng trên trang thanh toán. Giao diện được định kiểu bằng Tailwind CSS \cite{r6}, gọi API qua một thực thể Axios duy nhất có bộ chặn (interceptor) tự gắn JWT và tự làm mới token khi hết hạn.
+
+\section{Socket.IO}\label{sec:3.7}
+
+Socket.IO \cite{r17} là thư viện giao tiếp hai chiều theo thời gian thực trên nền WebSocket, có cơ chế tự kết nối lại và phân nhóm kết nối theo \textit{room}. Hệ thống dùng Socket.IO ở hai nơi: dịch vụ sự kiện đẩy thay đổi trạng thái ghế tới những khách đang xem cùng một sơ đồ ghế, và dịch vụ thông báo đẩy thông báo mới tới người dùng đang mở ứng dụng. Để tránh quá tải khi nhiều người cùng xem, thay đổi trạng thái ghế được gộp lại và phát một lần mỗi giây cho mỗi room thay vì phát theo từng ghế.
+
+\section{Cổng thanh toán}\label{sec:3.8}
+
+Hệ thống có hiện thực cho bốn cổng thanh toán thật và một cổng giả lập, cùng hiện thực một giao diện chung. Trang thanh toán hiện cung cấp SePay và PayPal:
+
+\begin{itemize}
+  \item \textbf{PayPal} \cite{r18}: dành cho khách quốc tế, đang chạy ở môi trường sandbox. Số tiền được quy đổi sang USD theo một tỉ giá cấu hình; khi PayPal chuyển khách về, hệ thống xác nhận (capture) giao dịch.
+  \item \textbf{SePay} \cite{r21}: dịch vụ theo dõi biến động số dư tài khoản ngân hàng. Khách quét mã VietQR có sẵn số tiền và nội dung chuyển khoản chứa mã thanh toán; khi tiền vào tài khoản, SePay gửi webhook về hệ thống. Đây là lựa chọn cho phép một cá nhân nhận tiền thật mà không cần giấy phép kinh doanh như các cổng còn lại.
+\end{itemize}
+
+\section{Các thư viện và dịch vụ khác}\label{sec:3.9}
+
+\begin{itemize}
+  \item \textbf{opossum} \cite{r22}: hiện thực mẫu bộ ngắt mạch quanh các lời gọi HTTP nội bộ giữa các dịch vụ.
+  \item \textbf{http-proxy-middleware}: chuyển tiếp yêu cầu từ API Gateway tới các dịch vụ.
+  \item \textbf{jsonwebtoken} và \textbf{bcrypt}: tạo/kiểm tra JWT và băm mật khẩu.
+  \item \textbf{Module} \textbf{\code{crypto}} \textbf{của Node.js}: ký và xác thực mã QR vé bằng Ed25519.
+  \item \textbf{qrcode}: sinh ảnh mã QR.
+  \item \textbf{Nodemailer} \cite{r23}: gửi email qua SMTP; môi trường phát triển dùng Mailpit để bắt thư, production gửi email thật qua Brevo \cite{r24} (hệ thống cũng hỗ trợ Amazon SES).
+  \item \textbf{Supabase Auth} \cite{r25}: làm trung gian cho đăng nhập bằng Google. User-service xác thực token do Supabase trả về rồi tạo phiên của riêng hệ thống.
+  \item \textbf{i18next} \cite{r26}: thư viện đa ngôn ngữ cho trang khách hàng (tiếng Việt, Anh, Trung, Nhật, Hàn).
+  \item \textbf{Mô-đun} \textbf{\code{crypto}} \textbf{của Node.js} cũng được dùng để mã hóa dữ liệu cá nhân bằng AES-256-GCM, dẫn xuất khóa bằng HKDF và tạo chỉ mục mù bằng HMAC-SHA256.
+  \item \textbf{Supabase Storage} \cite{r25}: lưu trữ ảnh do người dùng tải lên (ảnh bìa sự kiện, ảnh nghệ sĩ, sơ đồ khu vực).
+  \item \textbf{prom-client}: xuất các chỉ số vận hành (số yêu cầu, độ trễ, số thông điệp vào hàng đợi thư chết) theo định dạng Prometheus.
+\end{itemize}
+
+\section{Docker, Cloudflare Tunnel, GitHub Actions và k6}\label{sec:3.10}
+
+Docker \cite{r27} đóng gói mỗi dịch vụ thành một image độc lập. Trong phát triển, Docker Compose dựng toàn bộ hạ tầng gồm sáu PostgreSQL, Redis, RabbitMQ và Mailpit bằng một lệnh. Môi trường triển khai được thiết kế trên Docker Swarm \cite{r28}: Swarm duy trì số bản sao mong muốn của mỗi dịch vụ, tự thay thế bản sao bị lỗi dựa trên kiểm tra sức khỏe (health check) và cập nhật cuốn chiếu không gián đoạn. Swarm được chọn thay Kubernetes vì cùng dùng giao diện dòng lệnh Docker và đủ cho triển khai một nút; Kubernetes được để lại cho hướng phát triển nhiều nút. Hiện tại hệ thống chạy production bằng Docker Compose trên một máy chủ.
+
+Cloudflare Tunnel \cite{r29} công khai hệ thống ra Internet mà không cần mở cổng nào trên máy chủ: một tiến trình \code{cloudflared} chủ động kết nối ra Cloudflare, và Cloudflare chuyển yêu cầu theo tên miền vào đúng container, đồng thời đảm nhận HTTPS.
+
+GitHub Actions chạy quy trình tích hợp liên tục: cài đặt phụ thuộc, build thư viện dùng chung, build và chạy kiểm thử cho từng dịch vụ, kiểm tra bản dịch giao diện. Khi nhánh chính vượt qua kiểm thử, một quy trình khác build image Docker, đẩy lên GitHub Container Registry và kết nối tới máy chủ qua mạng riêng Tailscale \cite{r30} để triển khai. k6 \cite{r31} được dùng để viết các kịch bản kiểm thử tải mô phỏng đợt mở bán vé.
+
+\section{Tổng hợp công nghệ}\label{sec:3.11}
+
+{\small
+\begin{longtable}{|L{\dimexpr 0.1967\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.4660\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.3373\linewidth-2\tabcolsep-\arrayrulewidth\relax}|}
+\caption{Tổng hợp công nghệ sử dụng}\label{tab:3.1}\\
+\hline
+\textbf{Thành phần} & \textbf{Công nghệ} & \textbf{Vai trò} \\ \hline
+\endfirsthead
+\hline
+\textbf{Thành phần} & \textbf{Công nghệ} & \textbf{Vai trò} \\ \hline
+\endhead
+Ngôn ngữ & TypeScript 5 & Toàn bộ phía máy chủ và giao diện \\ \hline
+Framework máy chủ & NestJS 11 (Node.js 20) & Sáu dịch vụ nghiệp vụ \\ \hline
+API Gateway & Express + http-\allowbreak{}proxy-\allowbreak{}middleware & Xác thực, định tuyến, giới hạn tần suất \\ \hline
+Cơ sở dữ liệu & PostgreSQL 16, Prisma 6 & Một cơ sở dữ liệu cho mỗi dịch vụ \\ \hline
+Bộ nhớ trong & Redis (ioredis) & Giữ ghế, phòng chờ, phiên, bộ đếm \\ \hline
+Môi giới thông điệp & RabbitMQ (amqplib) & Saga hướng sự kiện \\ \hline
+Thời gian thực & Socket.IO 4 & Sơ đồ ghế, thông báo trong ứng dụng \\ \hline
+Giao diện & React 18, Vite 6, TanStack Query 5, Tailwind CSS 3 & Bốn trang theo vai trò \\ \hline
+Thanh toán & SePay, PayPal (VNPay, MoMo, mock có sẵn) & Lớp trừu tượng cổng thanh toán \\ \hline
+Email & Nodemailer (Mailpit / Brevo) & Gửi vé, xác nhận đăng ký, nhắc lịch \\ \hline
+Xác thực & JWT, bcrypt, Supabase Auth (Google) & Đăng nhập, phiên \\ \hline
+Đa ngôn ngữ & i18next & Trang khách hàng 5 ngôn ngữ \\ \hline
+Lưu trữ ảnh & Supabase Storage & Ảnh sự kiện, nghệ sĩ \\ \hline
+Triển khai & Docker Compose, Cloudflare Tunnel (Docker Swarm đã thiết kế) & Production trên một máy chủ \\* \hline
+CI / CD / Kiểm thử & GitHub Actions, GHCR, Tailscale, Jest, k6 & Build, tự động triển khai, kiểm thử \\* \hline
+\end{longtable}}
+
+\end{document}

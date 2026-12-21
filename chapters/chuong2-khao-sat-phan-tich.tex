@@ -1,0 +1,365 @@
+\documentclass[../main.tex]{subfiles}
+\begin{document}
+
+\chapter{KHẢO SÁT VÀ PHÂN TÍCH YÊU CẦU}\label{chap:2}
+
+Chương~\ref{chap:1} đã trình bày bài toán, mục tiêu và định hướng giải pháp của đồ án. Chương này đi vào phân tích yêu cầu một cách chi tiết. Mục~\ref{sec:2.1} khảo sát các nền tảng bán vé hiện có để rút ra các chức năng cần thiết. Mục~\ref{sec:2.2} trình bày tổng quan chức năng thông qua biểu đồ use case và quy trình nghiệp vụ. Mục~\ref{sec:2.3} đặc tả chi tiết các use case quan trọng nhất, và mục~\ref{sec:2.4} trình bày các yêu cầu phi chức năng.
+
+\section{Khảo sát hiện trạng}\label{sec:2.1}
+
+Trước khi có các nền tảng trực tuyến, vé sự kiện được bán qua quầy tại địa điểm tổ chức hoặc qua đại lý. Cách làm này có nhiều nhược điểm: người mua phải xếp hàng trực tiếp, không biết trước còn ghế nào, ban tổ chức khó thống kê doanh thu theo thời gian thực, và vé giấy dễ bị làm giả. Hiện nay, hầu hết các sự kiện quy mô vừa và lớn đều bán vé qua nền tảng trực tuyến. Đồ án khảo sát hai nền tảng tiêu biểu: Ticketbox tại Việt Nam và Ticketmaster trên thế giới.
+
+\subsection{Nền tảng Ticketbox (Việt Nam)}\label{sec:2.1.1}
+
+Ticketbox \cite{r1} là một trong những nền tảng bán vé sự kiện phổ biến nhất tại Việt Nam, phục vụ các thể loại âm nhạc, sân khấu, thể thao và hội thảo. Qua khảo sát, các chức năng chính mà nền tảng cung cấp gồm: trang chủ giới thiệu sự kiện nổi bật theo danh mục; tìm kiếm và lọc sự kiện theo thời gian, địa điểm, thể loại; trang chi tiết sự kiện với mô tả, thông tin ban tổ chức, các suất diễn và hạng vé; chọn ghế trên sơ đồ khán phòng với các sự kiện có ghế ngồi; thanh toán qua ví điện tử, thẻ và chuyển khoản; vé điện tử dạng mã QR trong mục “Vé của tôi”. Phía ban tổ chức có trang quản lý riêng để tạo sự kiện và theo dõi doanh số.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=1.00\linewidth]{figures/khao-sat-ticketbox.png}
+\caption{Giao diện nền tảng Ticketbox~\cite{r1}}\label{fig:kscn1}
+\end{figure}
+
+\subsection{Nền tảng Ticketmaster (quốc tế)}\label{sec:2.1.2}
+
+Ticketmaster \cite{r2} là nền tảng bán vé lớn trên thế giới. Ngoài các chức năng cơ bản tương tự, Ticketmaster có hai cơ chế đáng chú ý. Thứ nhất là \textbf{hàng đợi ảo} (virtual queue): khi một sự kiện mở bán có lượng truy cập rất lớn, người dùng được xếp vào hàng đợi và lần lượt được cho vào trang mua vé, thay vì để tất cả cùng truy cập. Thứ hai là \textbf{chợ bán lại vé chính thức}: người mua có thể bán lại vé của mình ngay trên nền tảng, vé cũ bị vô hiệu và vé mới được phát hành cho người mua lại, nhờ đó hạn chế việc mua bán vé giả qua kênh ngoài.\newline
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=1.00\linewidth]{figures/khao-sat-ticketmaster.png}
+\caption{Giao diện nền tảng Ticketmaster~\cite{r2}}\label{fig:kscn2}
+\end{figure}
+
+\subsection{Tổng hợp kết quả khảo sát}\label{sec:2.1.3}
+
+Bảng~\ref{tab:2.1} tổng hợp các chức năng quan trọng của hai nền tảng và định hướng của đồ án đối với từng chức năng.
+
+{\small
+\begin{longtable}{|L{\dimexpr 0.4688\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.1294\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.1612\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.2405\linewidth-2\tabcolsep-\arrayrulewidth\relax}|}
+\caption{So sánh chức năng của các nền tảng khảo sát và định hướng của đồ án}\label{tab:2.1}\\
+\hline
+\textbf{Chức năng} & \textbf{Ticketbox} & \textbf{Ticketmaster} & \textbf{Đồ án} \\ \hline
+\endfirsthead
+\hline
+\textbf{Chức năng} & \textbf{Ticketbox} & \textbf{Ticketmaster} & \textbf{Đồ án} \\ \hline
+\endhead
+Tìm kiếm, lọc sự kiện theo danh mục, địa điểm, thời gian & Có & Có & Có \\ \hline
+Vé phổ thông và vé chọn ghế trên sơ đồ & Có & Có & Có \\ \hline
+Nhiều suất diễn cho một sự kiện & Có & Có & Có \\ \hline
+Giữ vé có đồng hồ đếm ngược khi thanh toán & Có & Có & Có \\ \hline
+Vé điện tử mã QR & Có & Có & Có \\ \hline
+Hàng đợi ảo khi mở bán & \can{Có} & Có & Có \\ \hline
+Xác thực email khi đăng ký & \can{Có} & Có & Có \\ \hline
+Giao diện đa ngôn ngữ & \can{Có} & Có & Có \\ \hline
+Giới hạn số vé mỗi tài khoản & \can{Có} & Có & Có \\ \hline
+Gợi ý sự kiện liên quan & Có & Có & Có \\* \hline
+Công cụ dựng sơ đồ ghế cho ban tổ chức & \can{Có} & Có & Đã có nhưng còn hạn chế \\* \hline
+\end{longtable}}
+
+Từ kết quả khảo sát, đồ án xác định ngoài các chức năng mua bán cơ bản, hệ thống cần có thêm: cơ chế điều tiết tải khi mở bán (hàng đợi ảo), cơ chế chống phe vé (giới hạn số vé mỗi tài khoản, gắn vé với danh tính người mua; vé không được chuyển nhượng hay bán lại).
+
+\section{Tổng quan chức năng}\label{sec:2.2}
+
+\subsection{Các tác nhân của hệ thống}\label{sec:2.2.1}
+
+Hệ thống có bốn tác nhân là con người và ba tác nhân là hệ thống bên ngoài, được mô tả trong Bảng~\ref{tab:2.2}.
+
+{\small
+\begin{longtable}{|L{\dimexpr 0.3286\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.6714\linewidth-2\tabcolsep-\arrayrulewidth\relax}|}
+\caption{Các tác nhân của hệ thống}\label{tab:2.2}\\
+\hline
+\textbf{Tác nhân} & \textbf{Vai trò} \\ \hline
+\endfirsthead
+\hline
+\textbf{Tác nhân} & \textbf{Vai trò} \\ \hline
+\endhead
+Khách hàng (Customer) & Tìm kiếm sự kiện, mua vé, thanh toán, nhận và quản lý vé điện tử, hủy vé, theo dõi nghệ sĩ, đăng ký hội viên, yêu cầu xóa tài khoản \\ \hline
+Ban tổ chức (Organizer) & Đối tác của nền tảng, tự đăng ký hoặc được quản trị viên mời. Tạo và quản lý sự kiện, suất diễn, hạng vé, sơ đồ ghế; quản lý trang nghệ sĩ; xem danh sách người mua; theo dõi thống kê bán vé \\ \hline
+Quản trị viên (Admin) & Duyệt hoặc từ chối sự kiện; hủy hoặc dời sự kiện; quản lý người dùng, đối tác, danh mục, nghệ sĩ; xem báo cáo doanh thu toàn hệ thống \\ \hline
+Nhân viên soát vé (Checker) & Quét mã QR trên vé tại cổng sự kiện để xác thực và cho khách vào \\ \hline
+Cổng thanh toán & Hệ thống bên thứ ba xử lý giao dịch và báo kết quả về hệ thống: SePay (chuyển khoản ngân hàng qua mã VietQR) và PayPal \\ \hline
+Dịch vụ xác thực Google & Cho phép đăng nhập bằng tài khoản Google, thông qua Supabase Auth \\* \hline
+Dịch vụ email & Gửi email xác nhận đăng ký, vé điện tử, nhắc lịch, đặt lại mật khẩu, thông báo xóa và khôi phục tài khoản \\* \hline
+\end{longtable}}
+
+\subsection{Biểu đồ use case tổng quan}\label{sec:2.2.2}
+
+Hình~\ref{fig:2.1} trình bày biểu đồ use case tổng quan của hệ thống. Mỗi use case trong hình đại diện cho một nhóm chức năng và sẽ được phân rã ở các mục tiếp theo.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=1.00\linewidth]{figures/hinh-2-1.png}
+\caption{Biểu đồ use case tổng quan}\label{fig:2.1}
+\end{figure}
+
+Khách hàng là tác nhân sử dụng nhiều chức năng nhất, tập trung vào luồng tìm kiếm – đặt vé – thanh toán – quản lý vé. Ban tổ chức tạo và quản lý sự kiện, nhưng sự kiện chỉ được công khai sau khi quản trị viên duyệt. Nhân viên soát vé chỉ có một chức năng duy nhất là quét vé tại cổng; tài khoản của họ do quản trị viên tạo. Cổng thanh toán là tác nhân hệ thống tham gia vào use case đặt vé thông qua việc báo kết quả giao dịch về nền tảng.
+
+Tài khoản ban tổ chức có hai nguồn: người dùng tự đăng ký với loại tài khoản “Ban tổ chức”, hoặc quản trị viên gửi lời mời đối tác qua email. Ban tổ chức tự đăng ký ở trạng thái chưa xác minh cho tới khi quản trị viên xác minh. Điều này vẫn an toàn vì mọi sự kiện đều phải được quản trị viên duyệt trước khi mở bán. Với mọi loại tài khoản, việc đăng ký chỉ hoàn tất khi người dùng xác nhận địa chỉ email qua liên kết được gửi tới hộp thư.
+
+\subsection{Biểu đồ use case phân rã “Đặt vé \& thanh toán”}\label{sec:2.2.3}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=1.00\linewidth]{figures/hinh-2-2.png}
+\caption{Biểu đồ use case phân rã Đặt vé \& thanh toán}\label{fig:2.2}
+\end{figure}
+
+Use case “Đặt vé \& thanh toán” là use case cốt lõi của hệ thống. Khách hàng chọn một suất diễn, sau đó chọn số lượng vé theo hạng (với sự kiện vé phổ thông) hoặc chọn từng ghế trên sơ đồ (với sự kiện có sơ đồ ghế). Hệ thống yêu cầu khách đã khai báo số căn cước công dân trước khi giữ vé, vì số CCCD sẽ được in vào mã QR của vé. Nếu sự kiện đang bật phòng chờ, khách phải đăng nhập, xếp hàng và tới lượt mới được chọn vé. Sau khi giữ vé thành công, khách có 10 phút để chọn phương thức thanh toán và hoàn tất thanh toán.
+
+\subsection{Biểu đồ use case phân rã “Quản lý vé của tôi”}\label{sec:2.2.4}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.99\linewidth]{figures/hinh-2-3.png}
+\caption{Biểu đồ use case phân rã Quản lý vé của tôi}\label{fig:2.3}
+\end{figure}
+
+Sau khi vé được phát hành, khách hàng có thể xem vé và mã QR trong mục “Vé của tôi”. Khách có thể tự hủy một vé chưa sử dụng; vé bị hủy không được hoàn tiền, ghế hoặc suất vé được trả lại để bán cho người khác, và vé đã hủy không còn tính vào giới hạn số vé mỗi tài khoản. Vé không thể chuyển nhượng hay bán lại cho người khác: chức năng chợ bán lại vé từng được xây dựng nhưng đã được loại bỏ để vé luôn gắn với đúng người mua.
+
+\subsection{Biểu đồ use case phân rã “Quản lý sự kiện \& sơ đồ ghế”}\label{sec:2.2.5}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=1.00\linewidth]{figures/hinh-2-4.png}
+\caption{Biểu đồ use case phân rã Quản lý sự kiện \& sơ đồ ghế}\label{fig:2.4}
+\end{figure}
+
+Ban tổ chức tạo sự kiện qua một trình hướng dẫn nhiều bước: nhập thông tin chung (tên, mô tả, danh mục, ảnh bìa, địa điểm), chọn chế độ bán vé, thêm suất diễn và hạng vé hoặc dựng sơ đồ ghế, thiết lập giới hạn số vé mỗi tài khoản, rồi gửi cho quản trị viên duyệt. Sau khi sự kiện đã được công khai, thời gian và địa điểm bị khóa với ban tổ chức để tránh thay đổi tùy tiện ảnh hưởng tới người đã mua vé.
+
+\subsection{Biểu đồ use case phân rã “Quản trị hệ thống”}\label{sec:2.2.6}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=1.00\linewidth]{figures/hinh-2-5.png}
+\caption{Biểu đồ use case phân rã Quản trị hệ thống}\label{fig:2.5}
+\end{figure}
+
+\subsection{Quy trình nghiệp vụ mua vé}\label{sec:2.2.7}
+
+Hình~\ref{fig:2.6} mô tả quy trình nghiệp vụ mua vé dưới góc nhìn ra quyết định: ai quyết định gì và các nhánh rẽ có thể xảy ra.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.82\linewidth]{figures/hinh-2-6.png}
+\caption{Quy trình nghiệp vụ mua vé}\label{fig:2.6}
+\end{figure}
+
+Điểm mấu chốt của quy trình là bước giữ vé: ngay khi khách chọn xong, hệ thống tạm khóa ghế hoặc suất vé cho riêng đơn hàng của khách trong 10 phút. Trong thời gian này, người khác không thể chọn ghế đó. Nếu khách thanh toán thành công, ghế được chuyển sang trạng thái đã bán; nếu hết 10 phút mà chưa thanh toán hoặc thanh toán thất bại, đơn giữ chỗ bị xóa và ghế được nhả về trạng thái trống.
+
+\subsection{Quy trình nghiệp vụ tạo và duyệt sự kiện}\label{sec:2.2.8}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.99\linewidth]{figures/hinh-2-7.png}
+\caption{Quy trình nghiệp vụ tạo và duyệt sự kiện}\label{fig:2.7}
+\end{figure}
+
+Khi quản trị viên duyệt hoặc từ chối một sự kiện, ban tổ chức nhận được thông báo trong ứng dụng và email, kèm lý do nếu bị từ chối. Ban tổ chức chỉnh sửa và gửi lại; sự kiện quay về hàng đợi kiểm duyệt.
+
+\subsection{Vòng đời của ghế, đơn hàng và vé}\label{sec:2.2.9}
+
+Ba thực thể có vòng đời quan trọng nhất trong hệ thống là ghế, đơn hàng và vé. Hình~\ref{fig:2.8} tóm tắt các trạng thái và các chuyển trạng thái hợp lệ.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=1.00\linewidth]{figures/hinh-2-8.png}
+\caption{Biểu đồ trạng thái của ghế, đơn hàng và vé}\label{fig:2.8}
+\end{figure}
+
+Một ràng buộc nghiệp vụ quan trọng là trạng thái chỉ được chuyển “tiến” theo các mũi tên trong hình. Ví dụ, một vé đã \code{USED} không thể bị hủy, và một vé đã \code{CANCELED} không thể được check-in. Những ràng buộc này được kiểm tra ở tầng cơ sở dữ liệu bằng các câu lệnh cập nhật có điều kiện (\code{UPDATE .\allowbreak{}.\allowbreak{}.\allowbreak{} WHERE status =\allowbreak{} \textless{}trạng thái mong đợi\textgreater{}}) để không bị phá vỡ khi có nhiều yêu cầu đồng thời.
+
+\section{Đặc tả chức năng}\label{sec:2.3}
+
+Mục~\ref{sec:2.2} đã trình bày toàn bộ các nhóm chức năng của hệ thống. Mục này đặc tả chi tiết luồng sự kiện của các use case điển hình nhất.
+
+\Needspace{13cm}
+
+\subsection{Đặc tả use case Đặt vé \& thanh toán}\label{sec:2.3.1}
+
+{\small
+\begin{longtable}{|L{\dimexpr 0.2400\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.7600\linewidth-2\tabcolsep-\arrayrulewidth\relax}|}
+\caption{Đặc tả use case Đặt vé \& thanh toán}\label{tab:2.3}\\
+\hline
+\textbf{Mã use case} & \textbf{UC-01} \\* \hline
+\textbf{Tác nhân} & Khách hàng (chính); Cổng thanh toán, Dịch vụ email (phụ) \\* \hline
+\textbf{Tiền điều kiện} & Khách đã đăng nhập và đã khai báo số CCCD; sự kiện ở trạng thái công khai và đang trong thời gian mở bán \\ \hline
+\textbf{Luồng sự kiện chính} & 1. Khách mở trang sự kiện, chọn suất diễn.\newline
+2. Khách chọn số lượng vé theo hạng, hoặc chọn ghế trên sơ đồ.\newline
+3. Khách bấm “Mua vé”.\newline
+4. Hệ thống kiểm tra giới hạn số vé mỗi tài khoản và giữ toàn bộ vé/ghế đã chọn trong 10 phút, tạo đơn hàng trạng thái \code{PENDING\_\allowbreak{}PAYMENT}.\newline
+5. Hệ thống hiển thị trang thanh toán kèm đồng hồ đếm ngược.\newline
+6. Khách chọn phương thức thanh toán: chuyển khoản ngân hàng (hệ thống hiển thị mã VietQR có sẵn số tiền và nội dung chuyển khoản) hoặc PayPal (khách được chuyển tới PayPal, thanh toán bằng USD).\newline
+7. Cổng thanh toán báo kết quả thành công về hệ thống.\newline
+8. Hệ thống xác nhận ghế, chuyển đơn sang \code{PAID}, phát hành vé QR và chuyển đơn sang \code{TICKET\_\allowbreak{}ISSUED}.\newline
+9. Hệ thống gửi email xác nhận kèm vé điện tử và thông báo trong ứng dụng. \\ \hline
+\textbf{Luồng thay thế} & 4a. Một trong các ghế đã bị người khác giữ: hệ thống không giữ ghế nào, báo các ghế không còn trống, yêu cầu chọn lại.\newline
+4b. Vượt giới hạn số vé mỗi tài khoản: hệ thống từ chối và báo số vé còn được mua.\newline
+4c. Sự kiện đang bật phòng chờ mà khách chưa tới lượt: hệ thống chuyển khách tới phòng chờ.\newline
+4d. Khách chưa khai báo CCCD: hệ thống yêu cầu cập nhật hồ sơ trước.\newline
+7a. Hết 10 phút chưa thanh toán, hoặc thanh toán thất bại: hệ thống hủy đơn giữ chỗ và nhả ghế; trang thanh toán báo “Hết thời gian đặt vé”. \\* \hline
+\textbf{Hậu điều kiện} & Đơn hàng ở trạng thái \code{TICKET\_\allowbreak{}ISSUED}; mỗi vé/ghế có đúng một vé điện tử; khách nhận được email vé \\* \hline
+\end{longtable}}
+
+Bảng~\ref{tab:2.3} đặc tả use case quan trọng nhất của hệ thống. Bước 4 phải được thực hiện theo nguyên tắc “tất cả hoặc không gì cả”: khi khách chọn nhiều ghế, hệ thống hoặc giữ được tất cả, hoặc không giữ ghế nào, để tránh tình trạng khách bị giữ một phần ghế mà không mua được. Bước 7 và 8 diễn ra bất đồng bộ – trang thanh toán của khách tự động chuyển sang trang đơn hàng khi trạng thái đơn được cập nhật.
+
+Hình~\ref{fig:2.9} là biểu đồ trình tự hệ thống (SSD) của use case này: hệ thống được xem như một hộp đen, biểu đồ chỉ thể hiện các thông điệp trao đổi giữa tác nhân và hệ thống theo thời gian, cùng các nhánh của luồng thay thế.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=1.00\linewidth]{figures/hinh-2-9.png}
+\caption{Biểu đồ trình tự hệ thống của use case Đặt vé \& thanh toán}\label{fig:2.9}
+\end{figure}
+
+\Needspace{13cm}
+
+\subsection{Đặc tả use case Soát vé tại cổng}\label{sec:2.3.2}
+
+{\small
+\begin{longtable}{|L{\dimexpr 0.2400\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.7600\linewidth-2\tabcolsep-\arrayrulewidth\relax}|}
+\caption{Đặc tả use case Soát vé tại cổng}\label{tab:2.4}\\
+\hline
+\textbf{Mã use case} & \textbf{UC-02} \\* \hline
+\textbf{Tác nhân} & Nhân viên soát vé \\* \hline
+\textbf{Tiền điều kiện} & Nhân viên đã đăng nhập trang soát vé; khách xuất trình vé QR \\ \hline
+\textbf{Luồng sự kiện chính} & 1. Nhân viên mở màn hình quét bằng camera (không cần chọn sự kiện trước).\newline
+2. Nhân viên quét mã QR trên vé của khách.\newline
+3. Hệ thống kiểm tra chữ ký số của mã QR và đọc sự kiện ghi trong mã; sự kiện phải đang mở cổng (từ 12 giờ trước giờ bắt đầu cho tới khi kết thúc).\newline
+4. Hệ thống kiểm tra vé đang ở trạng thái \code{ISSUED} và chưa từng được check-in, rồi hiển thị thông tin vé: sự kiện, hạng vé/ghế, người giữ vé và số CCCD để đối chiếu giấy tờ khi cần.\newline
+5. Nhân viên bấm “Xác nhận check-in”.\newline
+6. Hệ thống chuyển vé sang \code{USED}, ghi thời điểm check-in và báo check-in thành công. \\ \hline
+\textbf{Luồng thay thế} & 3a. Chữ ký không hợp lệ (mã bị làm giả/sửa đổi): báo “QR không hợp lệ”.\newline
+3b. Sự kiện chưa mở cổng hoặc đã kết thúc: từ chối, kèm tên sự kiện của vé.\newline
+4a. Vé đã được sử dụng: cảnh báo vé đã check-in lúc nào (nghi ngờ vé chụp màn hình dùng lại), từ chối.\newline
+4b. Vé đã bị hủy: từ chối kèm lý do. \\* \hline
+\textbf{Hậu điều kiện} & Vé ở trạng thái \code{USED}; lượt soát vé được ghi vào lịch sử \\* \hline
+\end{longtable}}
+
+Biểu đồ trình tự hệ thống của use case soát vé được thể hiện ở Hình~\ref{fig:2.10}. Việc tách bước tra cứu (bước 3–4) khỏi bước xác nhận (bước 5–6) giúp nhân viên đối chiếu thông tin người giữ vé trước khi vé bị đánh dấu đã sử dụng.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=1.00\linewidth]{figures/hinh-2-10.png}
+\caption{Biểu đồ trình tự hệ thống của use case Soát vé tại cổng}\label{fig:2.10}
+\end{figure}
+
+\Needspace{13cm}
+
+\subsection{Đặc tả use case Tạo sự kiện \& thiết lập sơ đồ ghế}\label{sec:2.3.3}
+
+{\small
+\begin{longtable}{|L{\dimexpr 0.2400\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.7600\linewidth-2\tabcolsep-\arrayrulewidth\relax}|}
+\caption{Đặc tả use case Tạo sự kiện \& thiết lập sơ đồ ghế}\label{tab:2.5}\\
+\hline
+\textbf{Mã use case} & \textbf{UC-03} \\* \hline
+\textbf{Tác nhân} & Ban tổ chức (chính); Quản trị viên (phụ, duyệt sự kiện) \\* \hline
+\textbf{Tiền điều kiện} & Ban tổ chức đã đăng nhập bằng tài khoản đối tác đã được xác minh \\ \hline
+\textbf{Luồng sự kiện chính} & 1. Ban tổ chức nhập thông tin sự kiện: tên, mô tả, danh mục, ảnh, địa điểm, nghệ sĩ tham gia.\newline
+2. Ban tổ chức chọn chế độ bán vé: vé phổ thông, sơ đồ ghế, hoặc vào cửa tự do.\newline
+3a. Với vé phổ thông: thêm một hoặc nhiều suất diễn, mỗi suất có các hạng vé (tên, giá, số lượng, thời gian mở/đóng bán); có thể sao chép hạng vé từ suất khác.\newline
+3b. Với sơ đồ ghế: dùng công cụ dựng sơ đồ để tạo các khu vực, lưới ghế theo hàng-cột, giá theo khu vực, đánh dấu ghế bị khóa; có thể dùng mẫu sơ đồ có sẵn.\newline
+4. Ban tổ chức thiết lập giới hạn số vé mỗi tài khoản và gửi duyệt.\newline
+5. Hệ thống chuyển sự kiện sang \code{PENDING\_\allowbreak{}APPROVAL} và đưa vào hàng đợi kiểm duyệt. \\ \hline
+\textbf{Luồng thay thế} & 3b1. Sơ đồ ghế đã có ghế được giữ hoặc đã bán: hệ thống không cho thay sơ đồ.\newline
+5a. Quản trị viên từ chối: sự kiện chuyển sang \code{REJECTED} kèm lý do, ban tổ chức sửa và gửi lại. \\* \hline
+\textbf{Hậu điều kiện} & Sự kiện ở trạng thái chờ duyệt; sau khi được duyệt sẽ hiển thị công khai \\* \hline
+\end{longtable}}
+
+Hình~\ref{fig:2.11} thể hiện trình tự trao đổi giữa ban tổ chức, quản trị viên và hệ thống, từ lúc tạo sự kiện nháp tới khi sự kiện được duyệt hoặc bị từ chối.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=1.00\linewidth]{figures/hinh-2-11.png}
+\caption{Biểu đồ trình tự hệ thống của use case Tạo sự kiện \& thiết lập sơ đồ ghế}\label{fig:2.11}
+\end{figure}
+
+\Needspace{13cm}
+
+\subsection{Đặc tả use case Hủy vé}\label{sec:2.3.4}
+
+{\small
+\begin{longtable}{|L{\dimexpr 0.2400\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.7600\linewidth-2\tabcolsep-\arrayrulewidth\relax}|}
+\caption{Đặc tả use case Hủy vé}\label{tab:2.6}\\
+\hline
+\textbf{Mã use case} & \textbf{UC-04} \\* \hline
+\textbf{Tác nhân} & Khách hàng (chủ vé) \\* \hline
+\textbf{Tiền điều kiện} & Vé đã phát hành và chưa check-in \\ \hline
+\textbf{Luồng sự kiện chính} & 1. Khách mở đơn hàng, chọn vé cần hủy, bấm “Hủy vé”.\newline
+2. Hệ thống hiển thị cảnh báo vé bị hủy sẽ không được hoàn tiền; khách xác nhận.\newline
+3. Hệ thống vô hiệu vé (mã QR cũ hết hiệu lực).\newline
+4. Hệ thống nhả ghế hoặc trả lại suất vé phổ thông để bán cho người khác.\newline
+5. Vé đã hủy không còn tính vào giới hạn số vé mỗi tài khoản của sự kiện. \\ \hline
+\textbf{Luồng thay thế} & 1a. Vé đã check-in: không cho hủy. \\* \hline
+\textbf{Hậu điều kiện} & Vé ở trạng thái \code{CANCELED}; đơn hàng giữ nguyên trạng thái và số tiền \\* \hline
+\end{longtable}}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=1.00\linewidth]{figures/hinh-2-12.png}
+\caption{Biểu đồ trình tự hệ thống của use case Hủy vé}\label{fig:2.12}
+\end{figure}
+
+\Needspace{13cm}
+
+\subsection{Đặc tả use case Đăng ký tài khoản}\label{sec:2.3.5}
+
+{\small
+\begin{longtable}{|L{\dimexpr 0.2400\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.7600\linewidth-2\tabcolsep-\arrayrulewidth\relax}|}
+\caption{Đặc tả use case Đăng ký tài khoản}\label{tab:2.7}\\
+\hline
+\textbf{Mã use case} & \textbf{UC-12} \\* \hline
+\textbf{Tác nhân} & Khách vãng lai (chính); Dịch vụ email (phụ) \\* \hline
+\textbf{Tiền điều kiện} & Người dùng chưa có tài khoản với email và số điện thoại này \\ \hline
+\textbf{Luồng sự kiện chính} & 1. Người dùng mở trang “Đăng ký”, chọn loại tài khoản (người mua vé hoặc ban tổ chức), nhập họ tên, email, số điện thoại, số CCCD, ngày sinh và mật khẩu.\newline
+2. Hệ thống kiểm tra dữ liệu và kiểm tra email, số điện thoại chưa được dùng. Hệ thống \textbf{chưa tạo tài khoản}: thông tin được lưu tạm vào một yêu cầu đăng ký (mật khẩu đã băm, dữ liệu cá nhân đã mã hóa).\newline
+3. Hệ thống gửi email chứa liên kết xác nhận dùng một lần, có hiệu lực 24 giờ.\newline
+4. Người dùng mở liên kết trong email.\newline
+5. Hệ thống tạo tài khoản với email đã xác thực, xóa yêu cầu đăng ký tạm, rồi chuyển người dùng tới trang đăng nhập với email được điền sẵn. \\ \hline
+\textbf{Luồng thay thế} & 2a. Email hoặc số điện thoại đã được dùng: báo lỗi tại trường tương ứng.\newline
+3a. Người dùng gửi lại biểu mẫu trong vòng 60 giây: hệ thống cập nhật yêu cầu đang chờ thay vì gửi thêm email.\newline
+4a. Liên kết hết hạn hoặc đã dùng: báo liên kết không hợp lệ, yêu cầu đăng ký lại.\newline
+5a. Người dùng bấm liên kết hai lần: lần thứ hai báo email đã được xác nhận, không tạo tài khoản trùng. \\* \hline
+\textbf{Hậu điều kiện} & Tài khoản được tạo với email đã xác thực; người dùng có thể đăng nhập \\* \hline
+\end{longtable}}
+
+Việc chỉ tạo tài khoản sau khi xác nhận email giúp hệ thống không bị lấp đầy bởi tài khoản rác và đảm bảo email nhận vé điện tử là email thật của người mua. Người dùng cũng có thể đăng nhập bằng tài khoản Google; khi đó email đã được Google xác thực nên không cần bước xác nhận.
+
+Hình~\ref{fig:2.13} là biểu đồ trình tự hệ thống của use case đăng ký, gồm hai lượt tương tác tách biệt: gửi biểu mẫu đăng ký và mở liên kết xác nhận trong email.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=1.00\linewidth]{figures/hinh-2-13.png}
+\caption{Biểu đồ trình tự hệ thống của use case Đăng ký tài khoản}\label{fig:2.13}
+\end{figure}
+
+Đặc tả của các use case còn lại (đăng nhập, tìm kiếm sự kiện, xóa và khôi phục tài khoản, duyệt sự kiện, quản lý người dùng, mời đối tác, xem báo cáo doanh thu) được trình bày ở Phụ lục~\ref{appendix:usecase}.
+
+\section{Yêu cầu phi chức năng}\label{sec:2.4}
+
+\subsection{Tính đúng đắn và nhất quán dữ liệu}\label{sec:2.4.1}
+
+Đây là yêu cầu quan trọng nhất của một hệ thống bán vé. Hệ thống \textbf{không bao giờ} được bán một ghế cho hai người hoặc bán vượt số lượng của một hạng vé, kể cả khi hàng trăm yêu cầu tranh nhau cùng một ghế trong cùng một thời điểm. Mỗi khoản thanh toán thành công phải tạo ra đúng một bộ vé, kể cả khi thông điệp “thanh toán thành công” bị giao lặp nhiều lần. Do hệ thống phân tán qua nhiều cơ sở dữ liệu, tính nhất quán giữa các dịch vụ được chấp nhận ở mức \textbf{nhất quán cuối cùng} (eventual consistency): giữa lúc khách thanh toán xong và lúc nhận vé có thể có độ trễ ngắn, nhưng trạng thái cuối cùng luôn đúng.
+
+\subsection{Hiệu năng và khả năng chịu tải}\label{sec:2.4.2}
+
+Hệ thống được thiết kế hướng tới quy mô khoảng 100.000 người dùng đăng ký, với kịch bản xấu nhất là khoảng 20.000 người cùng cố mua vé trong phút đầu của một đợt mở bán. Khi lưu lượng vượt khả năng xử lý, hệ thống phải từ chối hoặc xếp hàng phần vượt một cách có kiểm soát (phòng chờ, mã lỗi \code{429}/\code{503} kèm thời gian thử lại) thay vì sập. Các trang chỉ đọc (danh sách, chi tiết sự kiện, sơ đồ ghế) phải phản hồi nhanh và không làm quá tải cơ sở dữ liệu.
+
+\subsection{Độ tin cậy và khả năng chịu lỗi}\label{sec:2.4.3}
+
+Lỗi của một dịch vụ không được lan sang các dịch vụ khác: lời gọi giữa các dịch vụ có thời gian chờ tối đa và bộ ngắt mạch. Thông điệp không xử lý được phải được chuyển vào hàng đợi thư chết để xử lý sau thay vì chặn cả luồng. Nếu cổng thanh toán không gửi được webhook, hệ thống phải tự đối soát để không bỏ sót khoản thanh toán nào.
+
+\subsection{Bảo mật}\label{sec:2.4.4}
+
+Mật khẩu được băm bằng bcrypt; dữ liệu cá nhân nhạy cảm (số điện thoại, số CCCD, ngày sinh) phải được mã hóa khi lưu trong cơ sở dữ liệu; xác thực bằng JWT có thời gian sống ngắn kèm refresh token xoay vòng; mỗi tài khoản chỉ có một phiên đăng nhập hoạt động và phiên có thể bị thu hồi ngay lập tức khi đăng xuất hoặc bị khóa. Các điểm cuối nội bộ giữa các dịch vụ phải được xác thực. Đăng nhập sai nhiều lần từ một địa chỉ IP bị tạm khóa. Vé điện tử không thể bị làm giả. Người dùng có quyền yêu cầu xóa tài khoản; dữ liệu cá nhân phải được xóa sau một thời gian chờ, trong khi đơn hàng và vé vẫn được giữ lại phục vụ đối soát.
+
+\subsection{Khả năng kiểm toán}\label{sec:2.4.5}
+
+Mọi thao tác quan trọng (tạo đơn, thanh toán, phát hành vé, check-in, duyệt sự kiện, khóa tài khoản…) phải được ghi vào nhật ký hoạt động chỉ cho phép ghi thêm, không được sửa hoặc xóa, để tra soát khi có tranh chấp.
+
+\subsection{Tính dễ dùng}\label{sec:2.4.6}
+
+Giao diện thích ứng với điện thoại di động vì phần lớn người mua vé dùng điện thoại. Trang dành cho người mua vé hỗ trợ năm ngôn ngữ (tiếng Việt mặc định, tiếng Anh, tiếng Trung, tiếng Nhật, tiếng Hàn) để phục vụ khách nước ngoài; các trang quản trị, ban tổ chức và soát vé dùng tiếng Việt. Trang thanh toán hiển thị rõ đồng hồ đếm ngược thời gian giữ vé.
+
+\subsection{Khả năng mở rộng và bảo trì}\label{sec:2.4.7}
+
+Mỗi dịch vụ có thể được phát triển, triển khai và mở rộng độc lập. Thêm một cổng thanh toán mới chỉ cần hiện thực một giao diện chung mà không phải sửa luồng đặt vé. Hợp đồng thông điệp giữa các dịch vụ được định nghĩa tập trung trong một thư viện dùng chung để tránh lệch kiểu dữ liệu giữa bên gửi và bên nhận.
+
+\end{document}

@@ -1,0 +1,144 @@
+\documentclass[../main.tex]{subfiles}
+\begin{document}
+
+\chapter{Đặc tả use case}\label{appendix:usecase}
+
+Phụ lục này đặc tả các use case không được trình bày chi tiết ở Chương~\ref{chap:2}.
+
+\Needspace{10cm}
+
+\section{Đặc tả use case Đăng nhập}\label{sec:6.3}
+
+{\small
+\begin{longtable}{|L{\dimexpr 0.2400\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.7600\linewidth-2\tabcolsep-\arrayrulewidth\relax}|}
+\caption{Đặc tả use case Đăng nhập}\label{tab:6.1}\\
+\hline
+\textbf{Mã use case} & \textbf{UC-05} \\* \hline
+\textbf{Tác nhân} & Mọi vai trò; Dịch vụ xác thực Google qua Supabase Auth (phụ) \\* \hline
+\textbf{Tiền điều kiện} & Tài khoản đã tồn tại (đăng ký theo UC-12), không bị khóa và không đang chờ xóa \\ \hline
+\textbf{Luồng sự kiện chính} & 1. Người dùng mở trang đăng nhập.\newline
+2. Người dùng nhập email và mật khẩu, hoặc chọn “Đăng nhập bằng Google”; với Google, trình duyệt được chuyển qua Supabase Auth và quay về hệ thống kèm token.\newline
+3. Hệ thống xác thực mật khẩu (hoặc xác thực token Supabase).\newline
+4. Hệ thống tạo phiên mới (thu hồi phiên cũ của tài khoản) và cấp access token + refresh token. \\ \hline
+\textbf{Luồng thay thế} & 3a. Sai mật khẩu: báo lỗi; sai 5 lần liên tiếp từ một địa chỉ IP thì bị tạm khóa đăng nhập 15 phút.\newline
+3b. Quên mật khẩu: hệ thống gửi email liên kết đặt lại mật khẩu dùng một lần, hiệu lực 30 phút.\newline
+3c. Google trả lỗi hoặc người dùng hủy: quay về trang đăng nhập kèm thông báo.\newline
+3d. Tài khoản đang chờ xóa: từ chối đăng nhập và đề nghị khôi phục tài khoản (UC-07). \\* \hline
+\textbf{Hậu điều kiện} & Người dùng có một phiên đăng nhập hợp lệ duy nhất \\* \hline
+\end{longtable}}
+
+\Needspace{10cm}
+
+\section{Đặc tả use case Tìm kiếm \& lọc sự kiện}\label{sec:6.4}
+
+{\small
+\begin{longtable}{|L{\dimexpr 0.2400\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.7600\linewidth-2\tabcolsep-\arrayrulewidth\relax}|}
+\caption{Đặc tả use case Tìm kiếm \& lọc sự kiện}\label{tab:6.2}\\
+\hline
+\textbf{Mã use case} & \textbf{UC-06} \\* \hline
+\textbf{Tác nhân} & Khách hàng (kể cả khách chưa đăng nhập) \\* \hline
+\textbf{Tiền điều kiện} & Không có \\ \hline
+\textbf{Luồng sự kiện chính} & 1. Khách nhập từ khóa và/hoặc chọn bộ lọc: danh mục, tỉnh/thành phố, khoảng thời gian, khoảng giá.\newline
+2. Hệ thống trả về các sự kiện đã công khai khớp điều kiện, có phân trang.\newline
+3. Khách sắp xếp kết quả và mở trang chi tiết sự kiện. \\ \hline
+\textbf{Luồng thay thế} & 2a. Không có kết quả: hiển thị trạng thái rỗng, gợi ý nới rộng bộ lọc. \\* \hline
+\textbf{Hậu điều kiện} & Không có (chỉ đọc) \\* \hline
+\end{longtable}}
+
+\Needspace{10cm}
+
+\section{Đặc tả use case Xóa \& khôi phục tài khoản}\label{sec:6.5}
+
+{\small
+\begin{longtable}{|L{\dimexpr 0.2400\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.7600\linewidth-2\tabcolsep-\arrayrulewidth\relax}|}
+\caption{Đặc tả use case Xóa \& khôi phục tài khoản}\label{tab:6.3}\\
+\hline
+\textbf{Mã use case} & \textbf{UC-07} \\* \hline
+\textbf{Tác nhân} & Khách hàng (chính); Dịch vụ email (phụ) \\* \hline
+\textbf{Tiền điều kiện} & Khách đã đăng nhập \\ \hline
+\textbf{Luồng sự kiện chính} & 1. Khách chọn “Xóa tài khoản” trong trang hồ sơ và xác nhận.\newline
+2. Hệ thống đánh dấu tài khoản chờ xóa với ngày xóa là 30 ngày sau, đăng xuất khách khỏi mọi thiết bị và gửi email báo ngày xóa.\newline
+3. Hết 30 ngày, tác vụ định kỳ (chạy mỗi giờ) ẩn danh hóa tài khoản: xóa dữ liệu cá nhân, thay email bằng địa chỉ giả, thu hồi phiên và token; đơn hàng và vé vẫn được giữ cho việc đối soát.\newline
+4. Hệ thống ký lại mã QR các vé của khách không kèm số CCCD. \\ \hline
+\textbf{Luồng thay thế} & 2a. Trong 30 ngày chờ, khách đăng nhập đúng mật khẩu: bị từ chối, trang đăng nhập đề nghị “Khôi phục tài khoản”.\newline
+2b. Khách chọn khôi phục: hệ thống gửi email liên kết dùng một lần; khách mở liên kết, yêu cầu xóa bị hủy và khách đăng nhập lại bình thường. \\* \hline
+\textbf{Hậu điều kiện} & Tài khoản bị ẩn danh hóa (hoặc được khôi phục nếu khách đổi ý trong 30 ngày) \\* \hline
+\end{longtable}}
+
+\Needspace{10cm}
+
+\section{Đặc tả use case Duyệt sự kiện}\label{sec:6.6}
+
+{\small
+\begin{longtable}{|L{\dimexpr 0.2400\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.7600\linewidth-2\tabcolsep-\arrayrulewidth\relax}|}
+\caption{Đặc tả use case Duyệt sự kiện}\label{tab:6.4}\\
+\hline
+\textbf{Mã use case} & \textbf{UC-08} \\* \hline
+\textbf{Tác nhân} & Quản trị viên (chính); Ban tổ chức (nhận kết quả) \\* \hline
+\textbf{Tiền điều kiện} & Có sự kiện ở trạng thái \code{PENDING\_\allowbreak{}APPROVAL} \\ \hline
+\textbf{Luồng sự kiện chính} & 1. Quản trị viên mở hàng đợi kiểm duyệt.\newline
+2. Quản trị viên xem thông tin, hình ảnh, giá vé, sơ đồ ghế của sự kiện.\newline
+3. Quản trị viên duyệt: sự kiện chuyển sang \code{PUBLISHED} và hiển thị công khai.\newline
+4. Hệ thống gửi thông báo trong ứng dụng và email cho ban tổ chức. \\ \hline
+\textbf{Luồng thay thế} & 3a. Quản trị viên từ chối kèm lý do: sự kiện chuyển sang \code{REJECTED}; ban tổ chức sửa và gửi lại. \\* \hline
+\textbf{Hậu điều kiện} & Trạng thái sự kiện được cập nhật; ban tổ chức được thông báo \\* \hline
+\end{longtable}}
+
+\Needspace{10cm}
+
+\section{Đặc tả use case Quản lý người dùng}\label{sec:6.7}
+
+{\small
+\begin{longtable}{|L{\dimexpr 0.2400\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.7600\linewidth-2\tabcolsep-\arrayrulewidth\relax}|}
+\caption{Đặc tả use case Quản lý người dùng}\label{tab:6.5}\\
+\hline
+\textbf{Mã use case} & \textbf{UC-09} \\* \hline
+\textbf{Tác nhân} & Quản trị viên \\* \hline
+\textbf{Tiền điều kiện} & Quản trị viên đã đăng nhập \\ \hline
+\textbf{Luồng sự kiện chính} & 1. Quản trị viên tìm kiếm, lọc danh sách người dùng.\newline
+2. Quản trị viên khóa một tài khoản vi phạm hoặc mở khóa tài khoản đã bị khóa.\newline
+3. Quản trị viên tạo tài khoản nhân viên soát vé khi cần. \\ \hline
+\textbf{Luồng thay thế} & — \\* \hline
+\textbf{Hậu điều kiện} & Tài khoản bị khóa bị thu hồi phiên ngay lập tức và không thể đăng nhập \\* \hline
+\end{longtable}}
+
+\Needspace{10cm}
+
+\section{Đặc tả use case Mời đối tác}\label{sec:6.8}
+
+{\small
+\begin{longtable}{|L{\dimexpr 0.2400\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.7600\linewidth-2\tabcolsep-\arrayrulewidth\relax}|}
+\caption{Đặc tả use case Mời đối tác}\label{tab:6.6}\\
+\hline
+\textbf{Mã use case} & \textbf{UC-13} \\* \hline
+\textbf{Tác nhân} & Quản trị viên (chính); người được mời \\* \hline
+\textbf{Tiền điều kiện} & Email được mời chưa có tài khoản \\ \hline
+\textbf{Luồng sự kiện chính} & 1. Quản trị viên nhập email, họ tên, số điện thoại của đối tác và gửi lời mời.\newline
+2. Hệ thống lưu mã mời dùng một lần (chỉ lưu giá trị băm SHA-256, hiệu lực 7 ngày) và gửi email chứa liên kết.\newline
+3. Người được mời mở liên kết, đặt mật khẩu.\newline
+4. Hệ thống tạo tài khoản ban tổ chức đã xác minh và hủy mã mời. \\ \hline
+\textbf{Luồng thay thế} & 1a. Email đã đăng ký: từ chối.\newline
+1b. Mời lại cùng email: liên kết cũ bị vô hiệu.\newline
+3a. Liên kết sai, đã dùng hoặc hết hạn: báo lỗi. \\* \hline
+\textbf{Hậu điều kiện} & Đối tác có tài khoản ban tổ chức và đăng nhập như bình thường \\* \hline
+\end{longtable}}
+
+\Needspace{10cm}
+
+\section{Đặc tả use case Xem báo cáo doanh thu}\label{sec:6.9}
+
+{\small
+\begin{longtable}{|L{\dimexpr 0.2400\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.7600\linewidth-2\tabcolsep-\arrayrulewidth\relax}|}
+\caption{Đặc tả use case Xem báo cáo doanh thu}\label{tab:6.7}\\
+\hline
+\textbf{Mã use case} & \textbf{UC-10} \\* \hline
+\textbf{Tác nhân} & Ban tổ chức (sự kiện của mình), Quản trị viên (toàn hệ thống) \\* \hline
+\textbf{Tiền điều kiện} & Đã đăng nhập với vai trò tương ứng \\ \hline
+\textbf{Luồng sự kiện chính} & 1. Người dùng chọn sự kiện (hoặc toàn hệ thống với quản trị viên) và khoảng thời gian (mặc định 30 ngày).\newline
+2. Hệ thống tổng hợp doanh thu, số đơn, số vé đã bán, xu hướng theo ngày; với toàn hệ thống có thêm danh sách sự kiện bán chạy.\newline
+3. Giao diện hiển thị số liệu tổng và biểu đồ. \\ \hline
+\textbf{Luồng thay thế} & 2a. Không có dữ liệu: hiển thị trạng thái rỗng. \\* \hline
+\textbf{Hậu điều kiện} & Không có (chỉ đọc) \\* \hline
+\end{longtable}}
+
+\end{document}

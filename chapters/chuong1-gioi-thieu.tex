@@ -1,0 +1,54 @@
+\documentclass[../main.tex]{subfiles}
+\begin{document}
+
+\chapter{GIỚI THIỆU ĐỀ TÀI}\label{chap:1}
+
+\section{Đặt vấn đề}\label{sec:1.1}
+
+Những năm gần đây, thị trường sự kiện giải trí tại Việt Nam – từ các đêm nhạc của nghệ sĩ trong nước, các tour lưu diễn quốc tế, các vở kịch, giải đấu thể thao cho tới hội thảo và workshop – phát triển rất mạnh mẽ. Đi kèm với đó là sự dịch chuyển gần như hoàn toàn của việc mua vé từ quầy bán trực tiếp sang các nền tảng trực tuyến. Theo báo cáo của Đại học RMIT Việt Nam, năm 2025 cả nước có hơn 800 sự kiện âm nhạc \cite{r36}. Riêng hai đêm diễn của nhóm Big Bang tại Sân vận động Quốc gia Mỹ Đình vào tháng 10/2026 đã thu hút khoảng 85.000–90.000 lượt khán giả \cite{r37}.
+
+Điều đó dẫn đến sự ra đời của các nền tảng bán vé trực tuyến, giúp khách hàng tiếp cận và mua các nguồn vé tiện lợi hơn. Tuy nhiên nền tảng bán vé trực tuyến cũng có những đặc thù riêng.
+
+\textbf{Thứ nhất, về vấn đề xử lí bất đồng bộ.} Mỗi ghế trong khán phòng chỉ có một. Khi hai khách cùng bấm chọn một ghế trong cùng một khoảnh khắc, hệ thống phải đảm bảo chỉ một người giữ được ghế đó; nếu không, hậu quả là hai người cầm vé cho cùng một chỗ ngồi – một sự cố gây mất uy tín nghiêm trọng cho ban tổ chức và nền tảng. Ngay cả với vé không chọn ghế, số lượng vé mỗi hạng cũng có hạn và không được phép bán vượt.
+
+\textbf{Thứ hai, tải truy cập mang tính đột biến.} Với một sự kiện “hot”, phần lớn người mua đổ vào trong vài chục giây đầu tiên sau giờ mở bán. Lưu lượng lúc này có thể gấp hàng chục tới hàng trăm lần mức trung bình hằng ngày. Hệ thống không chỉ phải “không sập”, mà còn phải phân phối vé công bằng và không để tình trạng quá tải dẫn tới sai lệch dữ liệu.
+
+\textbf{Thứ ba, giao dịch trải qua nhiều bước và nhiều bên.} Từ lúc khách giữ chỗ tới khi nhận được vé điện tử, dữ liệu đi qua cổng thanh toán của bên thứ ba, qua bước phát hành vé và gửi email. Bất kỳ bước nào cũng có thể chậm, lỗi hoặc bị lặp lại (ví dụ cổng thanh toán gửi webhook hai lần, hoặc không gửi). Hệ thống phải đảm bảo khách đã trả tiền thì nhận đúng một bộ vé, và mọi khoản tiền “lạc” đều được phát hiện để xử lý.
+
+Bên cạnh ba đặc thù kỹ thuật trên còn có những vấn đề nghiệp vụ quen thuộc: vé điện tử bị làm giả hoặc chụp màn hình rồi dùng lại nhiều lần; “phe vé” dùng nhiều tài khoản gom vé rồi bán lại với giá cao; ban tổ chức cần công cụ để tự dựng sơ đồ ghế, theo dõi doanh thu và soát vé tại cổng; quản trị viên cần kiểm duyệt nội dung sự kiện trước khi công khai.
+
+Từ những vấn đề trên, đồ án đặt mục tiêu xây dựng một nền tảng bán vé sự kiện trực tuyến hoàn chỉnh – lấy tên là \textbf{EventPass} – trong đó các yêu cầu về tính đúng đắn khi có tranh chấp đồng thời, khả năng chịu tải đột biến và khả năng chịu lỗi được coi là yêu cầu cốt lõi khi xây dựng nền tảng này.
+
+\section{Mục tiêu và phạm vi đề tài}\label{sec:1.2}
+
+Hiện nay tại Việt Nam đã có những nền tảng bán vé lớn như Ticketbox (thuộc Tiki) \cite{r1}, TicketGo \cite{r38}, và trên thế giới có Ticketmaster \cite{r2}, AllTicket \cite{r39}. Các nền tảng này đã giải quyết tốt bài toán ở quy mô thương mại. Mục tiêu của đồ án không phải là cạnh tranh với các nền tảng đó, mà là \textbf{làm chủ về mặt công nghệ} và nghiệp vụ các vấn đề cốt lõi của một hệ thống bán vé, thông qua việc tự thiết kế và hiện thực một hệ thống đầy đủ chức năng.
+
+Cụ thể, đồ án hướng tới các mục tiêu sau:
+
+\begin{itemize}
+  \item \textbf{Về chức năng:} xây dựng một nền tảng trung gian phục vụ bốn nhóm người dùng – khách hàng (tìm kiếm sự kiện, chọn vé/ghế, thanh toán, nhận vé QR, hủy vé), ban tổ chức (tạo sự kiện, dựng sơ đồ ghế, quản lý hạng vé, xem danh sách người mua, theo dõi thống kê bán vé), quản trị viên (duyệt sự kiện, quản lý người dùng và đối tác, danh mục, báo cáo toàn hệ thống) và nhân viên soát vé (quét QR tại cổng).
+  \item \textbf{Về tính đúng đắn:} không bao giờ bán trùng ghế hoặc bán vượt số lượng vé; mỗi khoản thanh toán thành công tạo ra đúng một bộ vé dù thông điệp bị giao lặp; vé điện tử không thể bị làm giả và không thể dùng hai lần.
+  \item \textbf{Về khả năng chịu tải và chịu lỗi:} có cơ chế điều tiết khi lưu lượng vượt ngưỡng (phòng chờ ảo, giới hạn tần suất), cô lập lỗi giữa các dịch vụ (bộ ngắt mạch, hàng đợi thư chết) và tự phục hồi khi một thành phần gặp sự cố.
+  \item \textbf{Về bảo mật và quyền riêng tư:} dữ liệu cá nhân nhạy cảm (số điện thoại, số CCCD, ngày sinh) được mã hóa khi lưu trữ; người dùng có quyền xóa tài khoản.
+  \item \textbf{Về kiến trúc:} áp dụng kiến trúc microservice với cơ sở dữ liệu riêng cho từng dịch vụ và giao tiếp hướng sự kiện, đóng gói bằng Docker để có thể triển khai và mở rộng theo chiều ngang.
+\end{itemize}
+
+\textbf{Phạm vi đề tài.} Hệ thống hỗ trợ đa dạng loại sự kiện – âm nhạc, kịch/sân khấu, thể thao, workshop/hội thảo – với ba chế độ bán vé: vé phổ thông giới hạn số lượng, vé chọn ghế trên sơ đồ, và sự kiện vào cửa tự do. Ứng dụng được xây dựng trên nền tảng web với giao diện thích ứng cho thiết bị di động;
+
+\section{Định hướng giải pháp}\label{sec:1.3}
+
+Để giải quyết các yêu cầu trên, đồ án lựa chọn các định hướng công nghệ và giải pháp như sau.
+
+\textbf{Nền tảng web và giao diện.} Khách mua vé chủ yếu dùng điện thoại, ban tổ chức và quản trị viên chủ yếu dùng máy tính, còn nhân viên soát vé dùng điện thoại có camera tại cổng. Nền tảng web đáp ứng được cả ba mà không cần cài đặt. Giao diện được xây dựng bằng React \cite{r3} và Vite \cite{r4}, dùng TanStack Query \cite{r5} để quản lý dữ liệu từ máy chủ và Tailwind CSS \cite{r6} để dựng giao diện. Cùng một mã nguồn được đóng gói thành bốn trang độc lập (khách hàng, ban tổ chức, quản trị, soát vé), mỗi trang chạy trên một nguồn riêng nên phiên đăng nhập của các vai trò hoàn toàn tách biệt.
+
+\textbf{Kiến trúc microservice với NestJS.} Hệ thống phía máy chủ được chia thành sáu dịch vụ nghiệp vụ – người dùng, sự kiện, đặt vé, thanh toán, vé điện tử và thông báo – cùng một API Gateway là điểm vào duy nhất và là ranh giới tin cậy duy nhất của hệ thống. Tất cả được viết bằng TypeScript trên framework NestJS \cite{r7}, giúp dùng chung một ngôn ngữ với giao diện và tận dụng cơ chế module, tiêm phụ thuộc (dependency injection) có sẵn. Mỗi dịch vụ sở hữu một cơ sở dữ liệu PostgreSQL \cite{r8} riêng, truy cập qua Prisma ORM \cite{r9}.
+
+\textbf{Giao tiếp hướng sự kiện và mẫu Saga.} Khi bấm giữ ghế, khách cần biết ngay ghế còn hay không, nên dịch vụ đặt vé gọi thẳng sang dịch vụ sự kiện qua HTTP và chờ trả lời. Việc kiểm tra quyền sở hữu vé cũng làm theo cách này. Nếu dịch vụ được gọi đang lỗi, bộ ngắt mạch báo lỗi ngay để khách không phải chờ. Sau khi khách trả tiền, việc phát hành vé và gửi email có thể chậm hơn một chút, nên các dịch vụ chỉ gửi thông điệp cho nhau qua RabbitMQ \cite{r10}. Dịch vụ thanh toán báo đã nhận tiền, dịch vụ đặt vé chuyển đơn hàng sang đã thanh toán, dịch vụ vé phát hành vé, rồi dịch vụ thông báo gửi email cho khách. Mỗi dịch vụ tự biết việc tiếp theo của mình mà không cần một dịch vụ đứng giữa điều phối; cách làm này gọi là Saga kiểu biên đạo \cite{r11}. RabbitMQ có thể giao một thông điệp hai lần, nên mỗi dịch vụ đều kiểm tra thông điệp đã được xử lý hay chưa, tránh việc khách nhận hai bộ vé cho một đơn.
+
+\textbf{Redis cho giữ chỗ và cân bằng tải.} Khi khách giữ một ghế, hệ thống ghi vào Redis \cite{r12} một khóa cho ghế đó kèm mã đơn hàng. Khóa tự hết hạn sau 10 phút, nên nếu khách bỏ dở thì ghế tự trống lại. Khi khách chọn nhiều ghế mà một ghế đã có người giữ, hệ thống không giữ ghế nào và yêu cầu khách chọn lại. Các bước giữ, nhả và xác nhận ghế được viết bằng Lua script. Redis chạy xong trọn một script rồi mới nhận lệnh khác, nên hai khách bấm cùng một ghế cùng lúc thì chỉ một người giữ được. Ngoài ra, Redis còn lưu hàng người đang xếp trong phòng chờ, bộ đếm để chặn những nơi gửi yêu cầu quá nhanh, và phiên đăng nhập.
+
+\textbf{Thanh toán và vé điện tử.} Khách có thể quét mã VietQR để chuyển khoản (qua SePay) hoặc trả bằng PayPal, hiện chạy ở môi trường thử nghiệm. Thanh toán xong, khách nhận vé là một mã QR có chữ ký số Ed25519 \cite{r13}. Chỉ dịch vụ vé giữ khóa dùng để ký. Máy soát vé chỉ cần khóa công khai để phát hiện vé giả hoặc vé bị sửa.
+
+\textbf{Đóng gói và triển khai.} Mỗi dịch vụ có Dockerfile riêng; hạ tầng phát triển (PostgreSQL, Redis, RabbitMQ, máy chủ thư giả lập) được dựng bằng Docker Compose; hệ thống đang chạy production trên một máy chủ bằng Docker Compose, được công khai ra Internet qua Cloudflare Tunnel;  GitHub Actions chạy kiểm thử ở mỗi lần đẩy mã, build image và tự động triển khai lên máy chủ; kịch bản kiểm thử tải được viết bằng k6.
+
+\end{document}
