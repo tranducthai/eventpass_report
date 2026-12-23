@@ -580,7 +580,7 @@ Kiểm thử chức năng được thực hiện thủ công theo kỹ thuật h
 \hline
 \textbf{STT} & \textbf{Kịch bản} & \textbf{Kết quả mong đợi} & \textbf{KQ} \\ \hline
 \endhead
-1 & Hai tài khoản cùng giữ một ghế gần như đồng thời & Một tài khoản giữ được, tài khoản kia nhận thông báo ghế đã có người chọn & \can{Đạt?} \\ \hline
+1 & Hai tài khoản cùng giữ một ghế gần như đồng thời & Một tài khoản giữ được, tài khoản kia nhận thông báo ghế đã có người chọn &  \\ \hline
 2 & Giữ 3 ghế, trong đó 1 ghế đã bị người khác giữ & Không ghế nào bị giữ, báo ghế không còn trống &  \\ \hline
 3 & Mua vượt giới hạn số vé mỗi tài khoản & Bị từ chối, hiển thị số vé còn được mua &  \\ \hline
 4 & Giữ vé rồi không thanh toán quá 10 phút & Đơn giữ chỗ bị xóa, ghế trở về trống &  \\ \hline
@@ -600,23 +600,9 @@ Kiểm thử chức năng được thực hiện thủ công theo kỹ thuật h
 
 Kiểm thử tải được thực hiện bằng k6 với các kịch bản trong thư mục \code{infra/\allowbreak{}k6}: \code{flash-{}\allowbreak{}sale.\allowbreak{}js} mô phỏng đông người cùng giữ vé một sự kiện, \code{read-{}\allowbreak{}path.\allowbreak{}js} mô phỏng tải đọc trang sự kiện và sơ đồ ghế, \code{stress.\allowbreak{}js} tăng dần tải tới khi hệ thống xuống cấp, \code{waiting-{}\allowbreak{}room.\allowbreak{}js} và \code{queue-{}\allowbreak{}compare.\allowbreak{}js} so sánh hành vi khi có và không có phòng chờ. Lưu ý: hai kịch bản phòng chờ được viết cho phiên bản phòng chờ đầu tiên (xếp hàng theo phiên ẩn danh); phiên bản hiện tại yêu cầu đăng nhập nên hai kịch bản này cần được cập nhật trước khi đo lại.
 
-Kết quả đo trên máy phát triển với phiên bản phòng chờ đầu tiên (một máy, mỗi dịch vụ một bản sao) cho thấy: khi không có phòng chờ, đường giữ vé bắt đầu xuống cấp ở khoảng 400 yêu cầu/giây; khi có phòng chờ, các yêu cầu bị điều tiết được trả về nhanh với độ trễ p95 khoảng 10–40 ms cho tới khoảng 400 yêu cầu/giây; vượt khoảng 800 yêu cầu/giây thì chính tiến trình API Gateway đơn lẻ trở thành giới hạn, cần mở rộng ngang. Kịch bản \code{flash-{}\allowbreak{}sale.\allowbreak{}js} kiểm tra rằng dưới tải tranh chấp, các yêu cầu thua cuộc nhận mã 409 (hết vé) thay vì giữ được vé, tức số vé bán ra không vượt tồn kho; kịch bản \code{waiting-{}\allowbreak{}room.\allowbreak{}js} kiểm tra chỉ số “số người được cho vào một sự kiện đã hết vé” phải bằng 0. \can{Xác nhận hai chỉ số này bằng số liệu lần chạy cuối.}
+Kết quả đo trên máy phát triển với phiên bản phòng chờ đầu tiên (một máy, mỗi dịch vụ một bản sao) cho thấy: khi không có phòng chờ, đường giữ vé bắt đầu xuống cấp ở khoảng 400 yêu cầu/giây; khi có phòng chờ, các yêu cầu bị điều tiết được trả về nhanh với độ trễ p95 khoảng 10–40 ms cho tới khoảng 400 yêu cầu/giây; vượt khoảng 800 yêu cầu/giây thì chính tiến trình API Gateway đơn lẻ trở thành giới hạn, cần mở rộng ngang. Kịch bản \code{flash-{}\allowbreak{}sale.\allowbreak{}js} kiểm tra rằng dưới tải tranh chấp, các yêu cầu thua cuộc nhận mã 409 (hết vé) thay vì giữ được vé, tức số vé bán ra không vượt tồn kho; kịch bản \code{waiting-{}\allowbreak{}room.\allowbreak{}js} kiểm tra chỉ số “số người được cho vào một sự kiện đã hết vé” phải bằng 0.
 
-{\small
-\begin{longtable}{|L{\dimexpr 0.3710\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.2087\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.1169\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.1450\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.1584\linewidth-2\tabcolsep-\arrayrulewidth\relax}|}
-\caption{Kết quả kiểm thử tải \can{điền số liệu từ lần chạy k6 cuối cùng}}\label{tab:4.11}\\
-\hline
-\textbf{Kịch bản} & \textbf{Người dùng ảo} & \textbf{Req/s} & \textbf{p95 (ms)} & \textbf{Tỉ lệ lỗi} \\ \hline
-\endfirsthead
-\hline
-\textbf{Kịch bản} & \textbf{Người dùng ảo} & \textbf{Req/s} & \textbf{p95 (ms)} & \textbf{Tỉ lệ lỗi} \\ \hline
-\endhead
-flash-sale (không phòng chờ) &  &  &  &  \\ \hline
-flash-sale (có phòng chờ) &  &  &  &  \\* \hline
-read-path &  &  &  &  \\* \hline
-\end{longtable}}
-
-Cần lưu ý các con số trên được đo ở quy mô thu nhỏ trên một máy phát triển; chúng chứng minh tính đúng đắn của cơ chế dưới tải đồng thời, còn năng lực ở quy mô thiết kế (khoảng 20.000 người mua đồng thời) cần được đo lại trên môi trường triển khai nhiều bản sao.
+Cần lưu ý các con số này được đo ở quy mô thu nhỏ trên một máy phát triển; chúng chứng minh tính đúng đắn của cơ chế dưới tải đồng thời, còn năng lực ở quy mô thiết kế (khoảng 20.000 người mua đồng thời) cần được đo lại trên môi trường triển khai nhiều bản sao.
 
 \section{Triển khai}\label{sec:4.5}
 

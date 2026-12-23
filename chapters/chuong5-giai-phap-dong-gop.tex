@@ -89,7 +89,7 @@ Trạng thái \code{Seat.\allowbreak{}status} trong PostgreSQL chỉ là bản c
 
 \subsection{Kết quả đạt được}\label{sec:5.1.3}
 
-Bộ kiểm thử \code{seat-{}\allowbreak{}lock.\allowbreak{}service.\allowbreak{}spec.\allowbreak{}ts} chạy trên một Redis thật, cho hai yêu cầu đồng thời tranh cùng một ghế và xác nhận chỉ đúng một yêu cầu thắng, giữ nhiều ghế theo đúng nguyên tắc tất cả hoặc không, và đơn này không thể nhả hay xác nhận ghế của đơn khác. Kịch bản kiểm thử tải \code{flash-{}\allowbreak{}sale.\allowbreak{}js} (Mục~\ref{sec:4.4}) kiểm tra cùng tính chất dưới tải lớn: yêu cầu thua cuộc nhận mã 409 thay vì giữ được vé \can{bổ sung số liệu lần chạy}. Thao tác giữ ghế chỉ chạm Redis – độ trễ dưới mili giây – nên không làm cạn kết nối cơ sở dữ liệu như khi dùng khóa hàng.
+Bộ kiểm thử \code{seat-{}\allowbreak{}lock.\allowbreak{}service.\allowbreak{}spec.\allowbreak{}ts} chạy trên một Redis thật, cho hai yêu cầu đồng thời tranh cùng một ghế và xác nhận chỉ đúng một yêu cầu thắng, giữ nhiều ghế theo đúng nguyên tắc tất cả hoặc không, và đơn này không thể nhả hay xác nhận ghế của đơn khác. Kịch bản kiểm thử tải \code{flash-{}\allowbreak{}sale.\allowbreak{}js} (Mục~\ref{sec:4.4}) kiểm tra cùng tính chất dưới tải lớn: yêu cầu thua cuộc nhận mã 409 thay vì giữ được vé. Thao tác giữ ghế chỉ chạm Redis – độ trễ dưới mili giây – nên không làm cạn kết nối cơ sở dữ liệu như khi dùng khóa hàng.
 
 \section{Đảm bảo tính đúng đắn của Saga khi thông điệp có thể bị lặp hoặc mất}\label{sec:5.2}
 
@@ -175,7 +175,7 @@ Phiên bản đầu tiên của phòng chờ cho vào theo lô cố định (250
 
 \subsection{Kết quả đạt được}\label{sec:5.4.3}
 
-Theo thiết kế, số người cùng chọn vé không bao giờ vượt quá N, nên tải lên đường giữ vé và cơ sở dữ liệu bị chặn trên bởi một con số đã biết trước, bất kể có bao nhiêu người xếp hàng. Thứ tự vào là “đến trước được vào trước” theo tài khoản, và không ai được cho vào một sự kiện đã hết vé. Các lần đo k6 trước đây với phiên bản phòng chờ đầu tiên cho thấy khi không có phòng chờ, đường giữ vé xuống cấp ở khoảng 400 yêu cầu/giây, còn khi có phòng chờ, phần tải vượt được trả về nhanh với p95 khoảng 10–40 ms. Các kịch bản k6 (\code{waiting-{}\allowbreak{}room.\allowbreak{}js}, \code{queue-{}\allowbreak{}compare.\allowbreak{}js}) cần được cập nhật để dùng tài khoản đăng nhập trước khi đo lại phiên bản mới. \can{Chạy lại k6 với phiên bản phòng chờ mới và chèn biểu đồ so sánh.}
+Theo thiết kế, số người cùng chọn vé không bao giờ vượt quá N, nên tải lên đường giữ vé và cơ sở dữ liệu bị chặn trên bởi một con số đã biết trước, bất kể có bao nhiêu người xếp hàng. Thứ tự vào là “đến trước được vào trước” theo tài khoản, và không ai được cho vào một sự kiện đã hết vé. Các lần đo k6 trước đây với phiên bản phòng chờ đầu tiên cho thấy khi không có phòng chờ, đường giữ vé xuống cấp ở khoảng 400 yêu cầu/giây, còn khi có phòng chờ, phần tải vượt được trả về nhanh với p95 khoảng 10–40 ms. Các kịch bản k6 (\code{waiting-{}\allowbreak{}room.\allowbreak{}js}, \code{queue-{}\allowbreak{}compare.\allowbreak{}js}) cần được cập nhật để dùng tài khoản đăng nhập trước khi đo lại phiên bản mới.
 
 \section{Hệ gợi ý sự kiện lai}\label{sec:5.5}
 
