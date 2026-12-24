@@ -371,7 +371,7 @@ Ngoài các chức năng cốt lõi đã đặc tả ở Chương~\ref{chap:2}, 
 
 \subsection{Minh họa các chức năng chính}\label{sec:4.3.3}
 
-Các ảnh dưới đây được chụp từ hệ thống chạy thật trên máy phát triển (toàn bộ dịch vụ chạy bằng Docker Compose, cổng thanh toán ở chế độ giả lập \code{PAYMENT\_\allowbreak{}GATEWAY\_\allowbreak{}MODE=\allowbreak{}mock}). Dữ liệu minh họa là các tài khoản và sự kiện demo được tạo qua chính giao diện và API của hệ thống: đăng ký, xác nhận email, tạo sự kiện, duyệt, mua vé, soát vé. Tên thương hiệu hiển thị trên giao diện là \textbf{EventPass}.
+Các ảnh dưới đây được chụp từ hệ thống chạy thật trên máy phát triển (toàn bộ dịch vụ chạy bằng Docker Compose, cổng thanh toán ở chế độ giả lập \code{PAYMENT\_\allowbreak{}GATEWAY\_\allowbreak{}MODE=\allowbreak{}mock}). Dữ liệu minh họa là các tài khoản và sự kiện demo được tạo qua chính giao diện và API của hệ thống: đăng ký, xác nhận email, tạo sự kiện, duyệt, mua vé, soát vé. Tên thương hiệu hiển thị trên giao diện là \textbf{EventPass}. Các ảnh trang chủ, tìm kiếm, chi tiết sự kiện, trang nghệ sĩ và trang ban tổ chức được chụp từ bản triển khai thực tế tại \url{https://eventpass.ap.vn} với dữ liệu sự kiện đang mở bán.
 
 \subsubsection{Giao diện trang chủ}\label{sec:4.3.3.1}
 
@@ -381,9 +381,53 @@ Các ảnh dưới đây được chụp từ hệ thống chạy thật trên m
 \caption{Giao diện trang chủ}\label{fig:4.10}
 \end{figure}
 
-Trang chủ hiển thị ô tìm kiếm, các sự kiện nổi bật và lối tắt theo danh mục. Khách có thể lọc sự kiện theo danh mục, tỉnh thành, khoảng thời gian và khoảng giá; nút cờ ở góc phải dùng để đổi ngôn ngữ giao diện.
+Trang chủ có băng giới thiệu luân phiên hai nội dung (dành cho người mua vé và dành cho nhà tổ chức), lối tắt theo danh mục, các sự kiện nổi bật, nghệ sĩ nổi bật và danh sách sự kiện theo từng danh mục. Khách có thể lọc sự kiện theo danh mục, tỉnh thành, khoảng thời gian và khoảng giá; nút cờ ở góc phải dùng để đổi ngôn ngữ giao diện.
 
-\subsubsection{Giao diện chi tiết sự kiện và chọn ghế}\label{sec:4.3.3.2}
+\subsubsection{Giao diện tìm kiếm sự kiện}\label{sec:4.3.3.tk}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.80\linewidth]{figures/ui-tim-kiem.jpg}
+\caption{Kết quả tìm kiếm với từ khóa “live”}\label{fig:ui-tim-kiem}
+\end{figure}
+
+Ô tìm kiếm trên thanh điều hướng tìm theo tên sự kiện, nghệ sĩ và ban tổ chức. Trang kết quả giữ từ khóa trên địa chỉ trang (\code{/events?keyword=live}) nên có thể chia sẻ hoặc tải lại mà không mất bộ lọc. Phía trên danh sách là các nút lọc nhanh theo danh mục, bộ chọn khoảng ngày và nút “Bộ lọc” để lọc thêm theo khu vực, khoảng giá và sự kiện miễn phí. Mỗi thẻ kết quả hiển thị ảnh bìa, ngày diễn, tên sự kiện và địa điểm.
+
+\subsubsection{Giao diện chi tiết sự kiện}\label{sec:4.3.3.ct}
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}[t]{0.485\linewidth}
+\centering
+\includegraphics[width=\linewidth]{figures/ui-su-kien-a.jpg}
+\caption{Ảnh bìa, thời gian, địa điểm và bảng tóm tắt}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.485\linewidth}
+\centering
+\includegraphics[width=\linewidth]{figures/ui-su-kien-b.jpg}
+\caption{Nghệ sĩ tham gia và bản đồ địa điểm}
+\end{subfigure}
+
+\vspace{4pt}
+\begin{subfigure}[t]{0.485\linewidth}
+\centering
+\includegraphics[width=\linewidth]{figures/ui-su-kien-c.jpg}
+\caption{Danh sách hạng vé, giá và thời gian mở bán}
+\end{subfigure}
+\caption{Giao diện chi tiết sự kiện}\label{fig:ui-su-kien}
+\end{figure}
+
+Trang chi tiết sự kiện được chia thành các phần Giới thiệu, Thông tin vé và Ban tổ chức; thanh mục lục dính ở đầu trang giúp khách nhảy nhanh tới từng phần. Phần giới thiệu liệt kê nghệ sĩ tham gia (bấm vào để mở trang nghệ sĩ) và bản đồ địa điểm kèm liên kết mở Google Maps. Với sự kiện bán theo hạng vé, mỗi hạng hiển thị giá, số vé còn lại, số vé tối đa mỗi giao dịch và khung thời gian mở bán; bấm vào hạng vé để xem quyền lợi đi kèm. Khách tăng giảm số lượng bằng nút “+”, “–”; bảng tóm tắt bên phải luôn hiển thị số vé đã chọn, tạm tính và nút “Mua vé”, kèm lời nhắc vé được giữ 10 phút để hoàn tất thanh toán.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.80\linewidth]{figures/ui-lien-quan.jpg}
+\caption{Phần “Sự kiện khác của ban tổ chức” và gợi ý “Có thể bạn cũng thích”}\label{fig:ui-lien-quan}
+\end{figure}
+
+Cuối trang chi tiết có hai khối gợi ý. Khối “Sự kiện khác của ban tổ chức” lấy các sự kiện sắp diễn ra của cùng ban tổ chức. Khối “Có thể bạn cũng thích” gợi ý các sự kiện sắp diễn ra cùng thể loại, dưới mỗi thẻ ghi rõ lý do gợi ý (ví dụ “Cùng thể loại Âm nhạc”).
+
+\subsubsection{Giao diện chọn ghế}\label{sec:4.3.3.2}
 
 \begin{figure}[H]
 \centering
@@ -391,7 +435,26 @@ Trang chủ hiển thị ô tìm kiếm, các sự kiện nổi bật và lối 
 \caption{Giao diện chọn ghế trên sơ đồ: ghế A7, A8 đã bán (xám), ghế C5, C6 đang chọn (xanh đậm)}\label{fig:4.11}
 \end{figure}
 
-Trang chi tiết sự kiện gồm mô tả, địa điểm, ban tổ chức và phần chọn vé. Với sự kiện có sơ đồ ghế, khách bấm trực tiếp từng ghế; màu viền thể hiện hạng vé, ghế người khác đang giữ có màu vàng, ghế đã bán màu xám. Trạng thái ghế được đẩy qua Socket.IO nên khách thấy ngay ghế vừa bị người khác chọn. Bảng tóm tắt bên phải cập nhật số ghế và tạm tính; giới hạn số vé mỗi tài khoản được nhắc ngay trên sơ đồ.
+Với sự kiện có sơ đồ ghế, phần Thông tin vé được thay bằng sơ đồ chỗ ngồi; khách bấm trực tiếp từng ghế; màu viền thể hiện hạng vé, ghế người khác đang giữ có màu vàng, ghế đã bán màu xám. Trạng thái ghế được đẩy qua Socket.IO nên khách thấy ngay ghế vừa bị người khác chọn. Bảng tóm tắt bên phải cập nhật số ghế và tạm tính; giới hạn số vé mỗi tài khoản được nhắc ngay trên sơ đồ.
+
+\subsubsection{Giao diện trang nghệ sĩ và trang ban tổ chức}\label{sec:4.3.3.ns}
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}[t]{0.485\linewidth}
+\centering
+\includegraphics[width=\linewidth]{figures/ui-nghe-si.jpg}
+\caption{Trang nghệ sĩ}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.485\linewidth}
+\centering
+\includegraphics[width=\linewidth]{figures/ui-nha-to-chuc.jpg}
+\caption{Trang ban tổ chức}
+\end{subfigure}
+\caption{Giao diện trang nghệ sĩ và trang ban tổ chức}\label{fig:ui-nghe-si}
+\end{figure}
+
+Mỗi nghệ sĩ có một trang riêng gồm ảnh bìa, ảnh đại diện, số sự kiện sắp diễn ra và ba thẻ: Trang chủ, Lịch diễn và Thẻ thành viên. Thẻ Trang chủ liệt kê sự kiện sắp diễn ra (có nút “Mua vé” đi thẳng tới trang sự kiện), sự kiện đã diễn ra và phần giới thiệu nghệ sĩ; thẻ Thẻ thành viên giới thiệu các gói hội viên mang lại ưu đãi khi mua vé. Trang ban tổ chức có bố cục tương tự, kèm nhãn “Đã xác minh” với ban tổ chức đã được quản trị viên xác minh, danh sách sự kiện sắp diễn ra và phần giới thiệu. Danh sách tất cả nghệ sĩ và ban tổ chức được mở từ hai mục “Nghệ sĩ” và “Nhà tổ chức” trên thanh điều hướng.
 
 \subsubsection{Giao diện thanh toán}\label{sec:4.3.3.3}
 
