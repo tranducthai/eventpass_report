@@ -463,7 +463,7 @@ Mỗi nghệ sĩ có một trang riêng gồm ảnh bìa, ảnh đại diện, s
 \begin{subfigure}[t]{0.485\linewidth}
 \centering
 \includegraphics[width=\linewidth,height=.42\textheight,keepaspectratio]{figures/hinh-4-12-a.jpg}
-\caption{Đồng hồ giữ vé 10 phút và thông tin người nhận}
+\caption{Đồng hồ giữ vé 10 phút và hộp xác nhận thông tin người nhận}
 \end{subfigure}\hfill
 \begin{subfigure}[t]{0.485\linewidth}
 \centering
@@ -481,18 +481,25 @@ Sau khi giữ ghế, khách được chuyển tới trang thanh toán với đ�
 \centering
 \begin{subfigure}[t]{0.485\linewidth}
 \centering
+\includegraphics[width=\linewidth,height=.42\textheight,keepaspectratio]{figures/hinh-4-13-c.jpg}
+\caption{Danh sách vé của tôi, lọc theo trạng thái}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.485\linewidth}
+\centering
 \includegraphics[width=\linewidth,height=.42\textheight,keepaspectratio]{figures/hinh-4-13-a.jpg}
 \caption{Chi tiết giao dịch với mã QR của từng vé}
-\end{subfigure}\hfill
+\end{subfigure}
+
+\vspace{4pt}
 \begin{subfigure}[t]{0.485\linewidth}
 \centering
 \includegraphics[width=\linewidth,height=.42\textheight,keepaspectratio]{figures/hinh-4-13-b.jpg}
 \caption{Email vé điện tử nhận được (Mailpit)}
 \end{subfigure}
-\caption{Giao diện vé điện tử}\label{fig:4.13}
+\caption{Giao diện vé của tôi và vé điện tử}\label{fig:4.13}
 \end{figure}
 
-Ngay sau khi thanh toán thành công, chuỗi sự kiện \code{Payment\allowbreak{}Succeeded} \ensuremath{\rightarrow} \code{OrderPaid} \ensuremath{\rightarrow} \code{TicketIssued} phát hành vé và gửi email. Mỗi vé có một mã QR riêng được ký số; khách có thể tự hủy vé chưa sử dụng ngay trên trang này (không hoàn tiền).
+Ngay sau khi thanh toán thành công, chuỗi sự kiện \code{Payment\allowbreak{}Succeeded} \ensuremath{\rightarrow} \code{OrderPaid} \ensuremath{\rightarrow} \code{TicketIssued} phát hành vé và gửi email. Mục “Vé của tôi” chia vé theo ba trạng thái Sắp tới, Đã kết thúc và Đã hủy, có thể lọc theo sự kiện và ngày diễn; bấm “Chi tiết giao dịch” để xem từng vé. Mỗi vé có một mã QR riêng được ký số; khách có thể tự hủy vé chưa sử dụng ngay trên trang này (không hoàn tiền).
 
 \subsubsection{Giao diện tạo sự kiện và dựng sơ đồ ghế}\label{sec:4.3.3.5}
 
@@ -632,7 +639,7 @@ rich-\allowbreak{}text-\allowbreak{}sanitizer.\allowbreak{}spec.\allowbreak{}ts 
 
 \subsection{Kiểm thử chức năng}\label{sec:4.4.2}
 
-Kiểm thử chức năng được thực hiện thủ công theo kỹ thuật hộp đen trên các luồng nghiệp vụ chính, với dữ liệu mẫu được tạo bằng kịch bản \code{seed-{}\allowbreak{}demo-{}\allowbreak{}data.\allowbreak{}mjs}. Bảng~\ref{tab:4.10} trình bày các trường hợp kiểm thử của luồng đặt vé và soát vé. Các trường hợp 5, 7, 8, 9, 10 và 14 đã được chạy thật trên hệ thống khi chụp ảnh minh họa ở Mục trên (Hình~\ref{fig:4.13}, 4.18, 4.17); các trường hợp còn lại cần được thực hiện và ghi kết quả.
+Kiểm thử chức năng được thực hiện thủ công theo kỹ thuật hộp đen trên các luồng nghiệp vụ chính, với dữ liệu mẫu được tạo bằng kịch bản \code{seed-{}\allowbreak{}demo-{}\allowbreak{}data.\allowbreak{}mjs}. Bảng~\ref{tab:4.10} trình bày các trường hợp kiểm thử của luồng đặt vé và soát vé. Các trường hợp 5, 7, 8, 9, 10 và 14 đã được chạy thật trên hệ thống khi chụp ảnh minh họa ở Mục trên (Hình~\ref{fig:4.13}, \ref{fig:4.18}, \ref{fig:4.17}); các trường hợp còn lại cần được thực hiện và ghi kết quả.
 
 {\small
 \begin{longtable}{|L{\dimexpr 0.0677\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.4274\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.4274\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.0775\linewidth-2\tabcolsep-\arrayrulewidth\relax}|}
