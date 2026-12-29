@@ -106,7 +106,7 @@ Bên trong mỗi dịch vụ, mã nguồn được chia theo module nghiệp v�
 \caption{Biểu đồ gói của booking-service}\label{fig:4.3}
 \end{figure}
 
-Gói \code{cart} xử lý yêu cầu giữ vé; \code{orders} quản lý vòng đời đơn hàng, hủy vé miễn phí và danh sách người mua của sự kiện; \code{refunds} nhận yêu cầu hủy vé và hoàn tiền của khách và phục vụ hàng chờ duyệt của quản trị viên; \code{stats} tính thống kê bán vé cho ban tổ chức và quản trị viên (ban tổ chức xem được doanh thu sự kiện của mình trên trang thống kê, còn danh sách đơn hàng và danh sách người mua trả về cho ban tổ chức thì ẩn số tiền); \code{sagas} chứa các consumer nhận \code{Payment\allowbreak{}Succeeded}, \code{PaymentFailed}, \code{TicketIssued} và \code{EventCanceled}; \code{holds-{}\allowbreak{}sweeper} là tác vụ định kỳ hủy các đơn quá hạn giữ vé. Các gói \code{*-{}\allowbreak{}client} gọi dịch vụ khác qua HTTP nội bộ có bộ ngắt mạch và header \code{X-{}\allowbreak{}Internal-{}\allowbreak{}Token}.
+Gói \code{cart} xử lý yêu cầu giữ vé; \code{orders} quản lý vòng đời đơn hàng, hủy vé miễn phí và danh sách người mua của sự kiện; \code{refunds} nhận yêu cầu hủy vé và hoàn tiền của khách và phục vụ hàng chờ duyệt của quản trị viên; \code{stats} tính thống kê bán vé cho ban tổ chức và quản trị viên (ban tổ chức xem được doanh thu sự kiện của mình trên trang thống kê, còn danh sách đơn hàng và danh sách người mua trả về cho ban tổ chức thì ẩn số tiền); \code{sagas} chứa các consumer nhận \code{Payment\allowbreak{}Succeeded}, \code{PaymentFailed}, \code{TicketIssued} và \code{EventCanceled}; \code{holds-{}\allowbreak{}sweeper} là tác vụ định kỳ hủy các đơn quá hạn giữ vé. Các gói \code{*-{}\allowbreak{}client} gọi dịch vụ khác qua HTTP nội bộ kèm header \code{X-{}\allowbreak{}Internal-{}\allowbreak{}Token}.
 
 \section{Thiết kế chi tiết}\label{sec:4.2}
 
@@ -326,7 +326,6 @@ RabbitMQ / amqplib & 3 / 0.10 & Môi giới thông điệp \\ \hline
 Socket.IO & 4.8 & Thời gian thực \\ \hline
 i18next / react-\allowbreak{}i18next & – & Giao diện đa ngôn ngữ \\ \hline
 Supabase Auth & – & Trung gian đăng nhập Google \\ \hline
-opossum & 8.1 & Bộ ngắt mạch \\ \hline
 http-\allowbreak{}proxy-\allowbreak{}middleware & 3.0 & Chuyển tiếp ở API Gateway \\ \hline
 jsonwebtoken / bcrypt & 9.0 / 5.1 & JWT, băm mật khẩu \\ \hline
 qrcode & 1.5 & Sinh ảnh QR \\ \hline

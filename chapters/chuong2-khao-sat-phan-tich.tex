@@ -347,7 +347,7 @@ Hệ thống được thiết kế hướng tới quy mô khoảng 100.000 ngư�
 
 \subsection{Độ tin cậy và khả năng chịu lỗi}\label{sec:2.4.3}
 
-Lỗi của một dịch vụ không được lan sang các dịch vụ khác: lời gọi giữa các dịch vụ có thời gian chờ tối đa và bộ ngắt mạch. Thông điệp không xử lý được phải được chuyển vào hàng đợi thư chết để xử lý sau thay vì chặn cả luồng. Nếu cổng thanh toán không gửi được webhook, hệ thống phải tự đối soát để không bỏ sót khoản thanh toán nào.
+Lỗi của một dịch vụ không được lan sang các dịch vụ khác: lời gọi giữa các dịch vụ có thời gian chờ tối đa. Thông điệp không xử lý được phải được chuyển vào hàng đợi thư chết để xử lý sau thay vì chặn cả luồng. Nếu cổng thanh toán không gửi được webhook, hệ thống phải tự đối soát để không bỏ sót khoản thanh toán nào.
 
 \subsection{Bảo mật}\label{sec:2.4.4}
 
