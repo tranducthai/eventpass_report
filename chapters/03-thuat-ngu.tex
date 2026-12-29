@@ -13,25 +13,19 @@
 \endhead
 AES-GCM & Cách mã hóa dữ liệu bằng một khóa bí mật. Hệ thống dùng nó để mã hóa số điện thoại, số CCCD và ngày sinh trước khi lưu, nên ai lấy được cơ sở dữ liệu cũng không đọc được. Phần GCM còn giúp phát hiện dữ liệu đã mã hóa bị sửa \\ \hline
 AMQP & Bộ quy tắc trao đổi mà RabbitMQ dùng để các dịch vụ gửi và nhận thông điệp cho nhau \\ \hline
-At-\allowbreak{}least-\allowbreak{}once & “Giao ít nhất một lần”: RabbitMQ không làm mất thông điệp nhưng đôi khi gửi một thông điệp hai lần, nên bên nhận phải tự bỏ qua bản trùng \\ \hline
-Circuit breaker & Bộ ngắt mạch: khi một dịch vụ khác liên tục lỗi, hệ thống tạm ngừng gọi sang đó và báo lỗi ngay cho người dùng thay vì để họ chờ mãi \\ \hline
 DLQ & Hàng đợi thư chết: nơi chứa riêng các thông điệp xử lý bị lỗi, để chúng không chặn thông điệp khác và để người vận hành xem lại sau \\ \hline
 DTO & Lớp mô tả dữ liệu mà một API nhận vào, dùng để kiểm tra dữ liệu gửi lên có đúng định dạng hay không \\ \hline
 Ed25519 & Thuật toán chữ ký số. Hệ thống dùng khóa bí mật để ký vào nội dung mã QR của vé; ai có khóa công khai cũng kiểm tra được vé có bị làm giả hay sửa không, nhưng không tự tạo ra vé được \\ \hline
 GHCR & Kho lưu image Docker trên GitHub; máy chủ tải image từ đây về để chạy hệ thống \\ \hline
 HKDF & Cách sinh nhiều khóa con từ một khóa gốc, để mỗi loại dữ liệu (số điện thoại, số CCCD…) được mã hóa bằng một khóa riêng \\ \hline
 HMAC & Cách tạo “dấu vân tay” của một chuỗi bằng khóa bí mật. Hệ thống lưu dấu vân tay của số điện thoại để vẫn tìm kiếm và kiểm tra trùng được mà không lưu số điện thoại ở dạng đọc được \\ \hline
-Hold & Giữ chỗ: ghế hoặc vé được khóa tạm cho một đơn hàng trong 10 phút chờ thanh toán; hết giờ thì tự trả lại để người khác mua \\ \hline
 IPN & Tin cổng thanh toán tự gửi về hệ thống để báo khách đã trả tiền thành công hay thất bại \\ \hline
 JWT & Chuỗi ký tự hệ thống cấp sau khi đăng nhập; ứng dụng gửi kèm chuỗi này ở mỗi yêu cầu để chứng minh người dùng là ai \\ \hline
 Lua script & Đoạn lệnh nhỏ chạy bên trong Redis. Redis chạy xong trọn một script rồi mới làm việc khác, nhờ đó hai người bấm cùng một ghế cùng lúc thì chỉ một người giữ được \\ \hline
-OAuth & Cách đăng nhập bằng tài khoản của bên khác (ở đây là Google) mà không phải đưa mật khẩu Google cho hệ thống \\ \hline
 ORM & Thư viện cho phép đọc, ghi cơ sở dữ liệu bằng code TypeScript thay vì tự viết câu lệnh SQL; đồ án dùng Prisma \\ \hline
-Overselling & Bán trùng: bán nhiều vé hơn số vé thực có, hoặc bán một ghế cho hai người \\ \hline
 PII & Thông tin dùng được để nhận ra một người cụ thể, như số điện thoại, số CCCD, ngày sinh \\ \hline
 PKCE & Cách bảo vệ đăng nhập Google trên ứng dụng điện thoại: ứng dụng giữ một chuỗi bí mật riêng, nên ứng dụng khác có chặn được mã đăng nhập cũng không dùng được \\ \hline
 Saga & Cách chia một giao dịch đi qua nhiều dịch vụ (thanh toán → đơn hàng → phát hành vé) thành các bước nhỏ; mỗi dịch vụ làm xong phần mình thì báo cho dịch vụ sau. Kiểu “biên đạo” (choreography) nghĩa là không có dịch vụ nào đứng giữa điều khiển \\ \hline
-Showtime & Suất diễn: một lần diễn của sự kiện; một sự kiện có thể có nhiều suất \\ \hline
 TF-IDF & Cách chấm điểm mức quan trọng của từng từ trong đoạn mô tả, dùng để tìm các sự kiện có mô tả giống nhau khi gợi ý \\ \hline
 TTL & Thời gian tồn tại của một dữ liệu trong Redis; hết thời gian thì dữ liệu tự xóa (ví dụ ghế được giữ 10 phút) \\* \hline
 \end{longtable}}
