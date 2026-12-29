@@ -24,9 +24,7 @@ Về mặt kỹ thuật, những đóng góp chính của đồ án gồm:
 Bên cạnh kết quả, đồ án còn những hạn chế cần nói rõ:
 
 \begin{itemize}
-  \item \textbf{Số liệu tải đo ở quy mô thu nhỏ.} Các phép đo hiệu năng được thực hiện trên một máy phát triển với mỗi dịch vụ một bản sao. Năng lực ở quy mô thiết kế (khoảng 20.000 người mua đồng thời) mới được tính toán trên lý thuyết, chưa được kiểm chứng trên môi trường nhiều nút.
   \item \textbf{Triển khai mới ở mức một máy chủ.} Hệ thống production chạy bằng Docker Compose trên một máy; tệp cấu hình Docker Swarm với cơ chế tự phục hồi và tự mở rộng đã được viết sẵn nhưng chưa được kiểm chứng bằng một đợt triển khai nhiều nút.
-  \item \textbf{Kịch bản kiểm thử tải của phòng chờ chưa được cập nhật} cho phiên bản phòng chờ mới yêu cầu đăng nhập, nên phiên bản này chưa có số đo hiệu năng.
   \item \textbf{Hai cổng VNPay và MoMo chưa được bật} trên trang thanh toán vì cần tài khoản doanh nghiệp; PayPal đang chạy ở môi trường sandbox.
   \item \textbf{Một số cơ chế chịu tải mới ở mức thiết kế:} bộ nhớ đệm đọc xuyên (read-through cache) trên Redis cho trang sự kiện, cảnh báo tự động khi hàng đợi thư chết có thông điệp, và số người được chọn vé cùng lúc trong phòng chờ tự thích ứng theo độ trễ của hệ thống phía sau (hiện là một con số cố định).
   \item \textbf{Redis và RabbitMQ là điểm lỗi đơn} trong cấu hình hiện tại (một nút). Hệ thống được thiết kế để từ chối giữ vé khi Redis không khả dụng (fail closed) thay vì mạo hiểm bán trùng, nhưng điều đó đồng nghĩa với việc ngừng bán vé trong thời gian sự cố.
@@ -38,7 +36,7 @@ Bên cạnh kết quả, đồ án còn những hạn chế cần nói rõ:
 
 Trên cơ sở những kết quả và hạn chế nêu trên, hệ thống có thể được phát triển tiếp theo các hướng sau.
 
-\textbf{Hoàn thiện khả năng chịu tải và vận hành.} Triển khai Docker Swarm nhiều nút hoặc chuyển sang Kubernetes trên đám mây; chạy kiểm thử tải ở quy mô thiết kế để có số liệu thực nghiệm cho tốc độ cho vào phòng chờ; bổ sung bộ nhớ đệm đọc xuyên cho trang sự kiện và sơ đồ ghế; dùng Redis Sentinel hoặc dịch vụ Redis có quản lý và cụm RabbitMQ ba nút với quorum queue để loại bỏ điểm lỗi đơn; xây dựng bảng điều khiển Prometheus/Grafana và cảnh báo tự động cho hàng đợi thư chết, độ trễ p99 và sai lệch đối soát.
+\textbf{Hoàn thiện khả năng chịu tải và vận hành.} Triển khai Docker Swarm nhiều nút hoặc chuyển sang Kubernetes trên đám mây; bổ sung kiểm thử tải để đo năng lực thực tế của hệ thống và của phòng chờ; bổ sung bộ nhớ đệm đọc xuyên cho trang sự kiện và sơ đồ ghế; dùng Redis Sentinel hoặc dịch vụ Redis có quản lý và cụm RabbitMQ ba nút với quorum queue để loại bỏ điểm lỗi đơn; xây dựng bảng điều khiển Prometheus/Grafana và cảnh báo tự động cho hàng đợi thư chết, độ trễ p99 và sai lệch đối soát.
 
 \textbf{Mở rộng chức năng.} Hoàn tiền tự động qua API của cổng thanh toán, và hoàn tiền hàng loạt khi sự kiện bị hủy hoặc dời lịch; bật thanh toán thật qua PayPal, VNPay và MoMo; cho ứng dụng soát vé kiểm tra chữ ký mã QR ngay trên điện thoại để soát vé được khi mất mạng rồi đồng bộ sau; phát hành ứng dụng trên iOS; thông báo qua SMS và thông báo đẩy (Firebase Cloud Messaging) cho ứng dụng; chương trình khách hàng thân thiết; tích hợp thêm các ví điện tử phổ biến khác.
 

@@ -93,7 +93,7 @@ booking-ticket-system/
 |   |-- event-contracts/       # kieu thong diep RabbitMQ dung chung
 |   |-- email-templates/       # noi dung email theo tung loai
 |   `-- object-storage/        # client Supabase Storage
-|-- infra/                     # docker-compose (dev, prod), swarm, k6
+|-- infra/                     # docker-compose (dev, prod), swarm
 |-- .github/workflows/         # CI va tu dong trien khai
 `-- docs/spec/                 # tai lieu phan tich, thiet ke
 \end{lstlisting}
@@ -336,7 +336,6 @@ Vite & 6.0 & Build giao diện \\ \hline
 TanStack Query & 5.62 & Quản lý dữ liệu máy chủ \\ \hline
 Tailwind CSS & 3.4 & Định kiểu \\ \hline
 Jest & – & Kiểm thử đơn vị \\ \hline
-k6 & – & Kiểm thử tải \\ \hline
 Docker / Docker Compose & – & Đóng gói, hạ tầng phát triển và production \\ \hline
 GitHub Actions, GHCR & – & CI, build image và tự động triển khai \\ \hline
 Cloudflare Tunnel, Tailscale & – & Công khai hệ thống ra Internet; kết nối CI tới máy chủ \\ \hline
@@ -637,7 +636,7 @@ Một số điểm thiết kế của ứng dụng:
 
 \section{Kiểm thử}\label{sec:4.4}
 
-Hệ thống được kiểm thử ở ba mức: kiểm thử đơn vị tự động cho các thành phần có logic phức tạp, kiểm thử chức năng cho các luồng nghiệp vụ và kiểm thử tải cho kịch bản mở bán vé.
+Hệ thống được kiểm thử ở hai mức: kiểm thử đơn vị tự động cho các thành phần có logic phức tạp và kiểm thử chức năng cho các luồng nghiệp vụ.
 
 \subsection{Kiểm thử đơn vị}\label{sec:4.4.1}
 
@@ -693,14 +692,6 @@ Kiểm thử chức năng được thực hiện thủ công theo kỹ thuật h
 13 & Đăng nhập trên thiết bị thứ hai & Phiên trên thiết bị thứ nhất bị thu hồi ngay &  \\* \hline
 14 & Sai mật khẩu 5 lần liên tiếp & Địa chỉ IP bị chặn đăng nhập 15 phút & Đạt \\* \hline
 \end{longtable}}
-
-\subsection{Kiểm thử tải}\label{sec:4.4.3}
-
-Kiểm thử tải được thực hiện bằng k6 với các kịch bản trong thư mục \code{infra/\allowbreak{}k6}: \code{flash-{}\allowbreak{}sale.\allowbreak{}js} mô phỏng đông người cùng giữ vé một sự kiện, \code{read-{}\allowbreak{}path.\allowbreak{}js} mô phỏng tải đọc trang sự kiện và sơ đồ ghế, \code{stress.\allowbreak{}js} tăng dần tải tới khi hệ thống xuống cấp, \code{waiting-{}\allowbreak{}room.\allowbreak{}js} và \code{queue-{}\allowbreak{}compare.\allowbreak{}js} so sánh hành vi khi có và không có phòng chờ. Lưu ý: hai kịch bản phòng chờ được viết cho phiên bản phòng chờ đầu tiên (xếp hàng theo phiên ẩn danh); phiên bản hiện tại yêu cầu đăng nhập nên hai kịch bản này cần được cập nhật trước khi đo lại.
-
-Kết quả đo trên máy phát triển với phiên bản phòng chờ đầu tiên (một máy, mỗi dịch vụ một bản sao) cho thấy: khi không có phòng chờ, đường giữ vé bắt đầu xuống cấp ở khoảng 400 yêu cầu/giây; khi có phòng chờ, các yêu cầu bị điều tiết được trả về nhanh với độ trễ p95 khoảng 10–40 ms cho tới khoảng 400 yêu cầu/giây; vượt khoảng 800 yêu cầu/giây thì chính tiến trình API Gateway đơn lẻ trở thành giới hạn, cần mở rộng ngang. Kịch bản \code{flash-{}\allowbreak{}sale.\allowbreak{}js} kiểm tra rằng dưới tải tranh chấp, các yêu cầu thua cuộc nhận mã 409 (hết vé) thay vì giữ được vé, tức số vé bán ra không vượt tồn kho; kịch bản \code{waiting-{}\allowbreak{}room.\allowbreak{}js} kiểm tra chỉ số “số người được cho vào một sự kiện đã hết vé” phải bằng 0.
-
-Cần lưu ý các con số này được đo ở quy mô thu nhỏ trên một máy phát triển; chúng chứng minh tính đúng đắn của cơ chế dưới tải đồng thời, còn năng lực ở quy mô thiết kế (khoảng 20.000 người mua đồng thời) cần được đo lại trên môi trường triển khai nhiều bản sao.
 
 \section{Triển khai}\label{sec:4.5}
 

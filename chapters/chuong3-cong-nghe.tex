@@ -74,13 +74,13 @@ Hệ thống có hiện thực cho bốn cổng thanh toán thật và một c�
   \item \textbf{prom-client}: xuất các chỉ số vận hành (số yêu cầu, độ trễ, số thông điệp vào hàng đợi thư chết) theo định dạng Prometheus.
 \end{itemize}
 
-\section{Docker, Cloudflare Tunnel, GitHub Actions và k6}\label{sec:3.10}
+\section{Docker, Cloudflare Tunnel và GitHub Actions}\label{sec:3.10}
 
 Docker \cite{r27} đóng gói mỗi dịch vụ thành một image độc lập. Trong phát triển, Docker Compose dựng toàn bộ hạ tầng gồm sáu PostgreSQL, Redis, RabbitMQ và Mailpit bằng một lệnh. Môi trường triển khai được thiết kế trên Docker Swarm \cite{r28}: Swarm duy trì số bản sao mong muốn của mỗi dịch vụ, tự thay thế bản sao bị lỗi dựa trên kiểm tra sức khỏe (health check) và cập nhật cuốn chiếu không gián đoạn. Swarm được chọn thay Kubernetes vì cùng dùng giao diện dòng lệnh Docker và đủ cho triển khai một nút; Kubernetes được để lại cho hướng phát triển nhiều nút. Hiện tại hệ thống chạy production bằng Docker Compose trên một máy chủ.
 
 Cloudflare Tunnel \cite{r29} công khai hệ thống ra Internet mà không cần mở cổng nào trên máy chủ: một tiến trình \code{cloudflared} chủ động kết nối ra Cloudflare, và Cloudflare chuyển yêu cầu theo tên miền vào đúng container, đồng thời đảm nhận HTTPS.
 
-GitHub Actions chạy quy trình tích hợp liên tục: cài đặt phụ thuộc, build thư viện dùng chung, build và chạy kiểm thử cho từng dịch vụ, kiểm tra bản dịch giao diện. Khi nhánh chính vượt qua kiểm thử, một quy trình khác build image Docker, đẩy lên GitHub Container Registry và kết nối tới máy chủ qua mạng riêng Tailscale \cite{r30} để triển khai. k6 \cite{r31} được dùng để viết các kịch bản kiểm thử tải mô phỏng đợt mở bán vé.
+GitHub Actions chạy quy trình tích hợp liên tục: cài đặt phụ thuộc, build thư viện dùng chung, build và chạy kiểm thử cho từng dịch vụ, kiểm tra bản dịch giao diện. Khi nhánh chính vượt qua kiểm thử, một quy trình khác build image Docker, đẩy lên GitHub Container Registry và kết nối tới máy chủ qua mạng riêng Tailscale \cite{r30} để triển khai.
 
 \section{Flutter cho ứng dụng Android}\label{sec:3.flutter}
 
@@ -114,7 +114,7 @@ Xác thực & JWT, bcrypt, Supabase Auth (Google) & Đăng nhập, phiên \\ \hl
 Đa ngôn ngữ & i18next & Trang khách hàng 5 ngôn ngữ \\ \hline
 Lưu trữ ảnh & Supabase Storage & Ảnh sự kiện, nghệ sĩ \\ \hline
 Triển khai & Docker Compose, Cloudflare Tunnel (Docker Swarm đã thiết kế) & Production trên một máy chủ \\* \hline
-CI / CD / Kiểm thử & GitHub Actions, GHCR, Tailscale, Jest, k6 & Build, tự động triển khai, kiểm thử \\* \hline
+CI / CD / Kiểm thử & GitHub Actions, GHCR, Tailscale, Jest & Build, tự động triển khai, kiểm thử \\* \hline
 \end{longtable}}
 
 \end{document}

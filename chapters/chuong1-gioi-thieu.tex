@@ -49,6 +49,6 @@ Cụ thể, đồ án hướng tới các mục tiêu sau:
 
 \textbf{Thanh toán và vé điện tử.} Khách có thể quét mã VietQR để chuyển khoản (qua SePay) hoặc trả bằng PayPal, hiện chạy ở môi trường thử nghiệm. Thanh toán xong, khách nhận vé là một mã QR có chữ ký số Ed25519 \cite{r13}. Chỉ dịch vụ vé giữ khóa dùng để ký. Máy soát vé chỉ cần khóa công khai để phát hiện vé giả hoặc vé bị sửa.
 
-\textbf{Đóng gói và triển khai.} Mỗi dịch vụ có Dockerfile riêng; hạ tầng phát triển (PostgreSQL, Redis, RabbitMQ, máy chủ thư giả lập) được dựng bằng Docker Compose; hệ thống đang chạy production trên một máy chủ bằng Docker Compose, được công khai ra Internet qua Cloudflare Tunnel;  GitHub Actions chạy kiểm thử ở mỗi lần đẩy mã, build image và tự động triển khai lên máy chủ; kịch bản kiểm thử tải được viết bằng k6.
+\textbf{Đóng gói và triển khai.} Mỗi dịch vụ có Dockerfile riêng; hạ tầng phát triển (PostgreSQL, Redis, RabbitMQ, máy chủ thư giả lập) được dựng bằng Docker Compose; hệ thống đang chạy production trên một máy chủ bằng Docker Compose, được công khai ra Internet qua Cloudflare Tunnel; GitHub Actions chạy kiểm thử ở mỗi lần đẩy mã, build image và tự động triển khai lên máy chủ.
 
 \end{document}
