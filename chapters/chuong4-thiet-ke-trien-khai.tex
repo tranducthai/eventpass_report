@@ -65,7 +65,7 @@ Trách nhiệm và dữ liệu của từng dịch vụ được mô tả trong 
 api-gateway (4000) & Điểm vào duy nhất; xác thực JWT và phiên; giới hạn tần suất; định tuyến & – (đọc phiên trên Redis) \\ \hline
 user-service (3001) & Đăng ký có xác thực email, đăng nhập (mật khẩu, Google qua Supabase Auth), phiên, refresh token, hồ sơ (mã hóa dữ liệu cá nhân), mời đối tác, quản lý người dùng, xóa và khôi phục tài khoản & User, Session, Signup\allowbreak{}Request, Partner\allowbreak{}Invite, Account\allowbreak{}Restore\allowbreak{}Token… \\ \hline
 event-\allowbreak{}service (3002) & Sự kiện, danh mục, suất diễn, hạng vé, sơ đồ ghế, giữ ghế/tồn kho, nghệ sĩ, hội viên, yêu thích, gợi ý, phòng chờ, hủy/dời sự kiện & Event, Showtime, TicketType, SeatMap, SeatZone, Seat, Artist… \\ \hline
-booking-\allowbreak{}service (3003) & Giữ vé, đơn hàng, hủy vé, danh sách người mua, thống kê doanh thu; tham gia Saga & Order, OrderItem \\ \hline
+booking-\allowbreak{}service (3003) & Giữ vé, đơn hàng, hủy vé, yêu cầu hoàn tiền, danh sách người mua, thống kê doanh thu; tham gia Saga & Order, OrderItem, Refund\allowbreak{}Request \\ \hline
 payment-\allowbreak{}service (3004) & Tạo thanh toán qua các cổng, nhận webhook/IPN, đối soát định kỳ & Payment \\ \hline
 ticket-\allowbreak{}service (3005) & Phát hành vé, ký mã QR, soát vé, hủy vé, ký lại QR khi tài khoản bị xóa & Ticket \\* \hline
 notification-\allowbreak{}service (3006) & Gửi email; thông báo trong ứng dụng qua Socket.IO; nhắc lịch sự kiện & Notification \\* \hline
@@ -106,13 +106,13 @@ Bên trong mỗi dịch vụ, mã nguồn được chia theo module nghiệp v�
 \caption{Biểu đồ gói của booking-service}\label{fig:4.3}
 \end{figure}
 
-Gói \code{cart} xử lý yêu cầu giữ vé; \code{orders} quản lý vòng đời đơn hàng, hủy vé và danh sách người mua của sự kiện; \code{stats} tính thống kê bán vé cho ban tổ chức và quản trị viên (ẩn số tiền với ban tổ chức); \code{sagas} chứa các consumer nhận \code{Payment\allowbreak{}Succeeded}, \code{PaymentFailed}, \code{TicketIssued} và \code{EventCanceled}; \code{holds-{}\allowbreak{}sweeper} là tác vụ định kỳ hủy các đơn quá hạn giữ vé. Các gói \code{*-{}\allowbreak{}client} gọi dịch vụ khác qua HTTP nội bộ có bộ ngắt mạch và header \code{X-{}\allowbreak{}Internal-{}\allowbreak{}Token}.
+Gói \code{cart} xử lý yêu cầu giữ vé; \code{orders} quản lý vòng đời đơn hàng, hủy vé miễn phí và danh sách người mua của sự kiện; \code{refunds} nhận yêu cầu hủy vé và hoàn tiền của khách và phục vụ hàng chờ duyệt của quản trị viên; \code{stats} tính thống kê bán vé cho ban tổ chức và quản trị viên (ban tổ chức xem được doanh thu sự kiện của mình trên trang thống kê, còn danh sách đơn hàng và danh sách người mua trả về cho ban tổ chức thì ẩn số tiền); \code{sagas} chứa các consumer nhận \code{Payment\allowbreak{}Succeeded}, \code{PaymentFailed}, \code{TicketIssued} và \code{EventCanceled}; \code{holds-{}\allowbreak{}sweeper} là tác vụ định kỳ hủy các đơn quá hạn giữ vé. Các gói \code{*-{}\allowbreak{}client} gọi dịch vụ khác qua HTTP nội bộ có bộ ngắt mạch và header \code{X-{}\allowbreak{}Internal-{}\allowbreak{}Token}.
 
 \section{Thiết kế chi tiết}\label{sec:4.2}
 
 \subsection{Thiết kế giao diện}\label{sec:4.2.1}
 
-Giao diện được thiết kế theo hướng ưu tiên thiết bị di động (mobile-first) cho trang khách hàng và trang soát vé, và tối ưu cho màn hình rộng (từ 1366\ensuremath{\times}768) cho trang ban tổ chức và quản trị. Các nguyên tắc thiết kế thống nhất trên toàn hệ thống:
+Giao diện được thiết kế theo hướng ưu tiên thiết bị di động (mobile-first) cho trang khách hàng và trang soát vé (hai ứng dụng Android dùng cùng màu sắc và cách bố trí, xem Mục~\ref{sec:4.3.4}), và tối ưu cho màn hình rộng (từ 1366\ensuremath{\times}768) cho trang ban tổ chức và quản trị. Các nguyên tắc thiết kế thống nhất trên toàn hệ thống:
 
 \begin{itemize}
   \item \textbf{Màu sắc:} một màu chủ đạo cho hành động chính (nút “Mua vé”, “Thanh toán”), màu xanh lá cho trạng thái thành công, màu đỏ cho lỗi và cảnh báo. Trên sơ đồ ghế, mỗi khu vực có một màu riêng; ghế đang được giữ và ghế đã bán hiển thị màu xám, ghế bị khóa có ký hiệu riêng.
@@ -245,12 +245,14 @@ POST & /\allowbreak{}user/\allowbreak{}auth/\allowbreak{}refresh & Xoay vòng re
 GET & /\allowbreak{}event/\allowbreak{}events & Tìm kiếm, lọc sự kiện có phân trang \\ \hline
 GET & /\allowbreak{}event/\allowbreak{}events/:id/\allowbreak{}seat-\allowbreak{}map/\allowbreak{}state & Trạng thái từng ghế, khách hỏi định kỳ 2–3 giây \\ \hline
 POST & /\allowbreak{}booking/\allowbreak{}cart/\allowbreak{}hold & Giữ vé/ghế 10 phút, tạo đơn \code{PENDING\_\allowbreak{}PAYMENT} \\ \hline
-POST & /\allowbreak{}event/\allowbreak{}events/:id/\allowbreak{}waiting-\allowbreak{}room/\allowbreak{}join & Vào hàng phòng chờ (cần đăng nhập) \\ \hline
+POST & /\allowbreak{}event/\allowbreak{}events/:id/\allowbreak{}waiting-\allowbreak{}room/\allowbreak{}join & Vào phòng chờ khi bấm “Mua vé” (cần đăng nhập); vào thẳng nếu không ai đang chờ \\ \hline
 POST & /\allowbreak{}payment/\allowbreak{}payments & Tạo thanh toán, trả URL cổng hoặc thông tin VietQR \\ \hline
 POST & /\allowbreak{}payment/\allowbreak{}payments/\allowbreak{}webhook/:provider & Webhook/IPN từ cổng thanh toán \\ \hline
-POST & /\allowbreak{}booking/\allowbreak{}orders/\allowbreak{}tickets/:ticket\allowbreak{}Id/\allowbreak{}cancel & Chủ vé hủy vé (không hoàn tiền) \\ \hline
+POST & /\allowbreak{}booking/\allowbreak{}orders/\allowbreak{}tickets/:ticket\allowbreak{}Id/\allowbreak{}cancel & Chủ vé hủy vé miễn phí \\ \hline
+POST & /\allowbreak{}booking/\allowbreak{}orders/\allowbreak{}tickets/:ticket\allowbreak{}Id/\allowbreak{}refund-\allowbreak{}requests & Gửi yêu cầu hủy vé và hoàn tiền (chậm nhất 3 ngày trước suất diễn) \\ \hline
+POST & /\allowbreak{}booking/\allowbreak{}refund-\allowbreak{}requests/:id/\allowbreak{}approve & Quản trị viên xác nhận đã chuyển khoản; vé bị hủy \\ \hline
 POST & /\allowbreak{}ticket/\allowbreak{}events/:event\allowbreak{}Id/\allowbreak{}check-\allowbreak{}in & Soát vé bằng nội dung mã QR \\ \hline
-GET & /\allowbreak{}booking/\allowbreak{}orders/\allowbreak{}event-\allowbreak{}buyers & Danh sách người mua của một sự kiện (ban tổ chức) \\* \hline
+GET & /\allowbreak{}booking/\allowbreak{}orders/\allowbreak{}event-\allowbreak{}buyers & Danh sách người mua của một sự kiện (quản trị viên; ban tổ chức nhận bản ẩn số tiền) \\* \hline
 POST & /\allowbreak{}user/\allowbreak{}users/\allowbreak{}me/\allowbreak{}deletion & Yêu cầu xóa tài khoản (sau 30 ngày) \\* \hline
 \end{longtable}}
 
@@ -277,6 +279,7 @@ Event\allowbreak{}Canceled & event & booking, notification & Hủy các đơn c�
 Event\allowbreak{}Postponed & event & notification & Báo khách lịch diễn mới \\ \hline
 Signup\allowbreak{}Requested, Partner\allowbreak{}Invited, Password\allowbreak{}Reset\allowbreak{}Requested & user & notification & Gửi email xác nhận đăng ký / mời đối tác / đặt lại mật khẩu \\ \hline
 Account\allowbreak{}Deletion\allowbreak{}Requested, Account\allowbreak{}Restore\allowbreak{}Requested & user & notification & Gửi email báo ngày xóa / liên kết khôi phục tài khoản \\* \hline
+Refund\allowbreak{}Request\allowbreak{}Approved / Refund\allowbreak{}Request\allowbreak{}Rejected & booking & notification & Báo khách kết quả yêu cầu hoàn tiền \\* \hline
 UserDeleted & user & ticket & Ký lại QR của người dùng không kèm số CCCD \\* \hline
 \end{longtable}}
 
@@ -339,12 +342,14 @@ Docker / Docker Compose & – & Đóng gói, hạ tầng phát triển và produ
 GitHub Actions, GHCR & – & CI, build image và tự động triển khai \\ \hline
 Cloudflare Tunnel, Tailscale & – & Công khai hệ thống ra Internet; kết nối CI tới máy chủ \\ \hline
 Brevo & – & Gửi email thật ở production \\* \hline
+Flutter / Dart & 3.38 / 3.10 & Hai ứng dụng Android \\* \hline
+go\_router, socket\_io\_client, mobile\_scanner & 17 / 3.1 / 7 & Điều hướng, thời gian thực, quét QR trên ứng dụng \\* \hline
 Visual Studio Code, Git, GitHub & – & Môi trường phát triển, quản lý mã nguồn \\* \hline
 \end{longtable}}
 
 \subsection{Kết quả đạt được}\label{sec:4.3.2}
 
-Sau quá trình phát triển, đồ án đã xây dựng thành công một hệ thống bán vé hoàn chỉnh gồm bảy ứng dụng phía máy chủ, một ứng dụng giao diện chạy thành bốn trang theo vai trò và ba thư viện dùng chung. Toàn bộ luồng nghiệp vụ chính – đăng ký, ban tổ chức tạo sự kiện, quản trị viên duyệt, khách giữ vé, thanh toán, phát hành vé, gửi email, soát vé tại cổng và hủy vé – đã được chạy thông suốt trên hạ tầng thật (PostgreSQL, Redis, RabbitMQ chạy bằng Docker). Bảng~\ref{tab:4.8} thống kê quy mô mã nguồn (không tính mã sinh tự động của Prisma).
+Sau quá trình phát triển, đồ án đã xây dựng thành công một hệ thống bán vé hoàn chỉnh gồm bảy ứng dụng phía máy chủ, một ứng dụng giao diện web chạy thành bốn trang theo vai trò, ba thư viện dùng chung và hai ứng dụng Android. Toàn bộ luồng nghiệp vụ chính – đăng ký, ban tổ chức tạo sự kiện, quản trị viên duyệt, khách giữ vé, thanh toán, phát hành vé, gửi email, soát vé tại cổng, hủy vé và hoàn tiền – đã được chạy thông suốt trên hạ tầng thật (PostgreSQL, Redis, RabbitMQ chạy bằng Docker). Bảng~\ref{tab:4.8} thống kê quy mô mã nguồn (không tính mã sinh tự động của Prisma), số liệu lấy từ mã nguồn ngày 27/12/2026.
 
 {\small
 \begin{longtable}{|L{\dimexpr 0.3381\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.2305\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.2010\linewidth-2\tabcolsep-\arrayrulewidth\relax}|L{\dimexpr 0.2305\linewidth-2\tabcolsep-\arrayrulewidth\relax}|}
@@ -356,18 +361,20 @@ Sau quá trình phát triển, đồ án đã xây dựng thành công một h�
 \textbf{Thành phần} & \textbf{Số tệp nguồn} & \textbf{Số dòng mã} & \textbf{Số migration} \\ \hline
 \endhead
 api-gateway & 14 & 868 & – \\ \hline
-user-service & 76 & 4.433 & 15 \\ \hline
-event-\allowbreak{}service & 123 & 7.262 & 27 \\ \hline
-booking-\allowbreak{}service & 60 & 3.102 & 10 \\ \hline
-payment-\allowbreak{}service & 45 & 2.558 & 3 \\ \hline
-ticket-\allowbreak{}service & 44 & 1.944 & 6 \\ \hline
-notification-\allowbreak{}service & 41 & 1.659 & 2 \\ \hline
-web (giao diện) & 151 & 17.849 & – \\ \hline
-libs (3 thư viện) & 17 & 945 & – \\* \hline
-\textbf{Tổng} & \textbf{571} & \textbf{40.620} & \textbf{63} \\* \hline
+user-service & 82 & 4.873 & 17 \\ \hline
+event-\allowbreak{}service & 143 & 8.565 & 31 \\ \hline
+booking-\allowbreak{}service & 68 & 3.915 & 13 \\ \hline
+payment-\allowbreak{}service & 46 & 2.613 & 4 \\ \hline
+ticket-\allowbreak{}service & 44 & 2.148 & 8 \\ \hline
+notification-\allowbreak{}service & 42 & 1.748 & 3 \\ \hline
+web (giao diện) & 182 & 21.609 & – \\ \hline
+libs (3 thư viện) & 18 & 1.060 & – \\ \hline
+eventpass\_app (Flutter) & 43 & 14.170 & – \\ \hline
+eventpass\_checker (Flutter) & 7 & 1.051 & – \\* \hline
+\textbf{Tổng} & \textbf{689} & \textbf{62.620} & \textbf{76} \\* \hline
 \end{longtable}}
 
-Ngoài các chức năng cốt lõi đã đặc tả ở Chương~\ref{chap:2}, hệ thống còn có một số chức năng mở rộng: trang nghệ sĩ với bài đăng và người theo dõi; gói hội viên của nghệ sĩ mang lại giảm giá khi mua vé; danh sách sự kiện yêu thích; gợi ý “Có thể bạn cũng thích”; nhắc lịch sự kiện tự động qua email trước giờ diễn; đăng nhập bằng Google; giao diện khách hàng năm ngôn ngữ; danh sách người mua và xuất CSV cho ban tổ chức; thống kê vé đã bán và vé đã hủy; xóa tài khoản theo yêu cầu; nhật ký hoạt động cho khách hàng, ban tổ chức và quản trị viên; tải ảnh lên kho lưu trữ đám mây.
+Ngoài các chức năng cốt lõi đã đặc tả ở Chương~\ref{chap:2}, hệ thống còn có một số chức năng mở rộng: trang nghệ sĩ với bài đăng và người theo dõi; gói hội viên của nghệ sĩ mang lại giảm giá khi mua vé; danh sách sự kiện yêu thích; gợi ý “Có thể bạn cũng thích”; nhắc lịch sự kiện tự động qua email trước giờ diễn; đăng nhập bằng Google; giao diện khách hàng năm ngôn ngữ; yêu cầu hủy vé và hoàn tiền có quản trị viên duyệt; thống kê vé đã bán, vé đã hủy và doanh thu cho ban tổ chức; danh sách vé đã mua của từng sự kiện kèm xuất CSV cho quản trị viên; trang chi tiết khách hàng, ban tổ chức, nhân viên soát vé và nghệ sĩ cho quản trị viên; xóa tài khoản theo yêu cầu; nhật ký hoạt động cho khách hàng, ban tổ chức và quản trị viên; tải ảnh lên kho lưu trữ đám mây.
 
 \subsection{Minh họa các chức năng chính}\label{sec:4.3.3}
 
@@ -381,7 +388,7 @@ Các ảnh dưới đây được chụp từ hệ thống chạy thật trên m
 \caption{Giao diện trang chủ}\label{fig:4.10}
 \end{figure}
 
-Trang chủ có băng giới thiệu luân phiên hai nội dung (dành cho người mua vé và dành cho nhà tổ chức), lối tắt theo danh mục, các sự kiện nổi bật, nghệ sĩ nổi bật và danh sách sự kiện theo từng danh mục. Khách có thể lọc sự kiện theo danh mục, tỉnh thành, khoảng thời gian và khoảng giá; nút cờ ở góc phải dùng để đổi ngôn ngữ giao diện.
+Trang chủ có băng giới thiệu luân phiên hai nội dung (dành cho người mua vé và dành cho nhà tổ chức), thanh danh mục luôn nằm dưới đầu trang khi cuộn, các sự kiện nổi bật (năm sự kiện đang mở bán còn nhiều vé nhất), nghệ sĩ nổi bật và danh sách sự kiện theo từng danh mục. Khách có thể lọc sự kiện theo danh mục, tỉnh thành, khoảng thời gian và khoảng giá; nút cờ ở góc phải dùng để đổi ngôn ngữ giao diện.
 
 \subsubsection{Giao diện tìm kiếm sự kiện}\label{sec:4.3.3.tk}
 
@@ -412,12 +419,12 @@ Trang chủ có băng giới thiệu luân phiên hai nội dung (dành cho ngư
 \begin{subfigure}[t]{0.485\linewidth}
 \centering
 \includegraphics[width=\linewidth]{figures/ui-su-kien-c.jpg}
-\caption{Danh sách hạng vé, giá và thời gian mở bán}
+\caption{Danh sách hạng vé và giá}
 \end{subfigure}
 \caption{Giao diện chi tiết sự kiện}\label{fig:ui-su-kien}
 \end{figure}
 
-Trang chi tiết sự kiện được chia thành các phần Giới thiệu, Thông tin vé và Ban tổ chức; thanh mục lục dính ở đầu trang giúp khách nhảy nhanh tới từng phần. Phần giới thiệu liệt kê nghệ sĩ tham gia (bấm vào để mở trang nghệ sĩ) và bản đồ địa điểm kèm liên kết mở Google Maps. Với sự kiện bán theo hạng vé, mỗi hạng hiển thị giá, số vé còn lại, số vé tối đa mỗi giao dịch và khung thời gian mở bán; bấm vào hạng vé để xem quyền lợi đi kèm. Khách tăng giảm số lượng bằng nút “+”, “–”; bảng tóm tắt bên phải luôn hiển thị số vé đã chọn, tạm tính và nút “Mua vé”, kèm lời nhắc vé được giữ 10 phút để hoàn tất thanh toán.
+Trang chi tiết sự kiện được chia thành các phần Giới thiệu, Thông tin vé và Ban tổ chức; thanh mục lục dính ở đầu trang giúp khách nhảy nhanh tới từng phần. Phần giới thiệu liệt kê nghệ sĩ tham gia (bấm vào để mở trang nghệ sĩ) và bản đồ địa điểm kèm liên kết mở Google Maps. Với sự kiện bán theo hạng vé, mỗi hạng hiển thị giá và số vé còn lại; bấm vào hạng vé để xem quyền lợi đi kèm. Khách tăng giảm số lượng bằng nút “+”, “–”; bảng tóm tắt bên phải luôn hiển thị số vé đã chọn, tạm tính và nút “Mua vé”, kèm lời nhắc vé được giữ 10 phút để hoàn tất thanh toán.
 
 \begin{figure}[H]
 \centering
@@ -425,7 +432,7 @@ Trang chi tiết sự kiện được chia thành các phần Giới thiệu, Th
 \caption{Phần “Sự kiện khác của ban tổ chức” và gợi ý “Có thể bạn cũng thích”}\label{fig:ui-lien-quan}
 \end{figure}
 
-Cuối trang chi tiết có hai khối gợi ý. Khối “Sự kiện khác của ban tổ chức” lấy các sự kiện sắp diễn ra của cùng ban tổ chức. Khối “Có thể bạn cũng thích” gợi ý các sự kiện sắp diễn ra cùng thể loại, dưới mỗi thẻ ghi rõ lý do gợi ý (ví dụ “Cùng thể loại Âm nhạc”).
+Cuối trang chi tiết có hai khối gợi ý. Khối “Sự kiện khác của ban tổ chức” lấy các sự kiện sắp diễn ra của cùng ban tổ chức và cùng tên thương hiệu hiển thị, vì một tài khoản ban tổ chức có thể tổ chức sự kiện dưới nhiều thương hiệu. Khối “Có thể bạn cũng thích” gợi ý các sự kiện sắp diễn ra cùng thể loại, dưới mỗi thẻ ghi rõ lý do gợi ý (ví dụ “Cùng thể loại Âm nhạc”).
 
 \subsubsection{Giao diện chọn ghế}\label{sec:4.3.3.2}
 
@@ -499,7 +506,7 @@ Sau khi giữ ghế, khách được chuyển tới trang thanh toán với đ�
 \caption{Giao diện vé của tôi và vé điện tử}\label{fig:4.13}
 \end{figure}
 
-Ngay sau khi thanh toán thành công, chuỗi sự kiện \code{Payment\allowbreak{}Succeeded} \ensuremath{\rightarrow} \code{OrderPaid} \ensuremath{\rightarrow} \code{TicketIssued} phát hành vé và gửi email. Mục “Vé của tôi” chia vé theo ba trạng thái Sắp tới, Đã kết thúc và Đã hủy, có thể lọc theo sự kiện và ngày diễn; bấm “Chi tiết giao dịch” để xem từng vé. Mỗi vé có một mã QR riêng được ký số; khách có thể tự hủy vé chưa sử dụng ngay trên trang này (không hoàn tiền).
+Ngay sau khi thanh toán thành công, chuỗi sự kiện \code{Payment\allowbreak{}Succeeded} \ensuremath{\rightarrow} \code{OrderPaid} \ensuremath{\rightarrow} \code{TicketIssued} phát hành vé và gửi email. Mục “Vé của tôi” chia vé theo ba trạng thái Sắp tới, Đã kết thúc và Đã hủy, có thể lọc theo sự kiện và ngày diễn; bấm “Chi tiết giao dịch” để xem từng vé. Mỗi vé có một mã QR riêng được ký số; trên trang này khách hủy ngay được vé miễn phí, còn với vé có trả tiền thì gửi yêu cầu hủy vé và hoàn tiền (chậm nhất 3 ngày trước suất diễn) và theo dõi trạng thái yêu cầu.
 
 \subsubsection{Giao diện tạo sự kiện và dựng sơ đồ ghế}\label{sec:4.3.3.5}
 
@@ -519,7 +526,7 @@ Trình tạo sự kiện gồm bốn bước: thông tin sự kiện, thời gia
 \caption{Trang thống kê của ban tổ chức: vé đã bán, vé đã hủy, xu hướng theo ngày, bảng theo sự kiện}\label{fig:4.15}
 \end{figure}
 
-Trang thống kê lọc được theo sự kiện và theo khoảng thời gian (toàn bộ, năm, tháng, ngày). Số vé đã bán không tính vé đã hủy; vé đã hủy được thống kê riêng kèm tỉ lệ so với số vé đã phát hành. Quản trị viên có trang thống kê tương tự cho toàn hệ thống và thấy thêm doanh thu.
+Trang thống kê lọc được theo sự kiện và theo khoảng thời gian (toàn bộ, năm, tháng, ngày) và hiển thị cả doanh thu của các sự kiện của ban tổ chức; trang chi tiết từng sự kiện có thẻ doanh thu riêng. Số vé đã bán không tính vé đã hủy và có ghi chú số vé được mua bằng thẻ thành viên; vé đã hủy được thống kê riêng kèm tỉ lệ so với số vé đã phát hành. Quản trị viên có trang thống kê tương tự cho toàn hệ thống và thấy thêm doanh thu.
 
 \subsubsection{Giao diện duyệt sự kiện của quản trị viên}\label{sec:4.3.3.7}
 
@@ -595,9 +602,9 @@ Nhân viên soát vé dùng điện thoại quét mã QR bằng camera (hoặc n
 \caption{Màn hình phòng chờ: vị trí trong hàng và đồng hồ đếm ngược tới giờ mở bán}\label{fig:4.19}
 \end{figure}
 
-Khi sự kiện đi qua phòng chờ, phần mua vé trên trang sự kiện được thay bằng nút “Vào phòng chờ”. Trong ảnh, sự kiện được bật chế độ nhu cầu cao và còn khoảng 80 phút nữa mới mở bán; khách đứng thứ 3 trong 3 người đang chờ. Tới giờ mở bán, người đầu hàng lần lượt được cho vào chọn vé theo số chỗ trống.
+Với sự kiện bán qua phòng chờ, khách vẫn xem danh sách vé và sơ đồ ghế, chọn vé như bình thường; chỉ khi bấm “Mua vé” khách mới vào phòng chờ. Nếu đã mở bán, không có ai đang chờ và còn chỗ, khách được giữ vé ngay mà không thấy màn hình phòng chờ. Nếu có người chờ, màn hình trong ảnh hiện ra với vị trí trong hàng; tới lượt, khách bấm “Tiếp tục mua vé” và hệ thống giữ đúng các vé khách đã chọn trước đó. Ảnh được chụp khi sự kiện bật chế độ nhu cầu cao và chưa tới giờ mở bán; khách đứng thứ 3 trong 3 người đang chờ.
 
-\subsubsection{Giao diện danh sách người mua}\label{sec:4.3.3.11}
+\subsubsection{Giao diện danh sách vé đã mua của sự kiện}\label{sec:4.3.3.11}
 
 \begin{figure}[H]
 \centering
@@ -605,7 +612,29 @@ Khi sự kiện đi qua phòng chờ, phần mua vé trên trang sự kiện đ�
 \caption{Danh sách vé đã mua của một sự kiện, kèm trạng thái check-in và nút xuất CSV}\label{fig:4.20}
 \end{figure}
 
-Ban tổ chức xem danh sách vé đã mua của từng sự kiện, lọc theo trạng thái check-in, tìm theo tên, email, số điện thoại hoặc mã vé, và xuất toàn bộ danh sách ra tệp CSV. Vé đã hủy vẫn hiện trong danh sách (gạch ngang) để đối soát.
+Quản trị viên xem danh sách vé đã mua của từng sự kiện ngay trên trang chi tiết sự kiện, lọc theo trạng thái check-in, tìm theo tên, email, số điện thoại hoặc mã vé, và xuất toàn bộ danh sách ra tệp CSV. Vé đã hủy vẫn hiện trong danh sách (gạch ngang) để đối soát. Ở bản hiện tại, ban tổ chức không còn xem danh sách này; ban tổ chức theo dõi số vé và doanh thu qua trang thống kê.
+
+\subsection{Ứng dụng Android}\label{sec:4.3.4}
+
+Bên cạnh trang web, hệ thống có hai ứng dụng Android viết bằng Flutter. Hai ứng dụng không có máy chủ riêng: mọi yêu cầu đều đi qua API Gateway tại \code{https://\allowbreak{}eventpass.\allowbreak{}ap.\allowbreak{}vn/\allowbreak{}api} giống trang web, nên các cơ chế giữ ghế, phòng chờ, thanh toán và phát hành vé ở Chương~\ref{chap:5} áp dụng nguyên vẹn cho người dùng trên điện thoại. Trạng thái ghế và thông báo được nhận qua Socket.IO như trên web. Quy mô mã nguồn của hai ứng dụng được ghi ở Bảng~\ref{tab:4.8}.
+
+\textbf{Ứng dụng EventPass cho người mua và ban tổ chức.} Một ứng dụng phục vụ hai vai trò: đăng nhập bằng tài khoản nào thì mở khu vực của tài khoản đó, giống cách trang web tách thành trang khách hàng và trang ban tổ chức. Chức năng quản trị không có trong ứng dụng.
+
+\begin{itemize}
+  \item \textbf{Khu vực người mua} có năm thẻ ở thanh dưới màn hình: Trang chủ, Sự kiện, Vé của tôi, Yêu thích và Tài khoản. Từ các thẻ này, khách tìm và lọc sự kiện, xem chi tiết sự kiện, trang nghệ sĩ và trang ban tổ chức; chọn vé theo hạng hoặc chọn ghế trên sơ đồ, màu ghế cập nhật trực tiếp khi người khác giữ ghế; xếp hàng trong phòng chờ; thanh toán bằng VietQR (ứng dụng tự hỏi trạng thái cho tới khi ngân hàng báo đã nhận tiền) hoặc PayPal (trang PayPal mở ngay trong ứng dụng); xem vé kèm mã QR, phóng to mã QR hoặc lưu và chia sẻ thành ảnh; gửi yêu cầu hủy vé và hoàn tiền; đăng ký thẻ thành viên của nghệ sĩ; xem thông báo. Giao diện người mua có năm ngôn ngữ như trang web và dùng lại đúng các tệp bản dịch của web.
+  \item \textbf{Khu vực ban tổ chức} có bốn thẻ: Thống kê, Sự kiện, Nghệ sĩ và Hồ sơ. Ban tổ chức tạo sự kiện qua trình tạo nhiều bước, vẽ sơ đồ ghế bằng công cụ dạng lưới (chọn kích thước, tạo khu vực giá rồi tô ô theo khu vực, có thể dùng lại mẫu sơ đồ đã lưu), thiết lập hạng vé, soạn mô tả sự kiện bằng trình soạn thảo, quản lý nghệ sĩ và xem nhật ký hoạt động của từng sự kiện.
+\end{itemize}
+
+Một số điểm thiết kế của ứng dụng:
+
+\begin{itemize}
+  \item \textbf{Đường dẫn màn hình trùng với web}, ví dụ \code{/\allowbreak{}events/\allowbreak{}:id}, \code{/\allowbreak{}orders/\allowbreak{}:id}, \code{/\allowbreak{}checkout/\allowbreak{}:id}. Nhờ đó liên kết trong email và thông báo mở đúng màn hình; ứng dụng đã khai báo liên kết cho hai tên miền \code{eventpass.\allowbreak{}ap.\allowbreak{}vn} và \code{org.\allowbreak{}eventpass.\allowbreak{}ap.\allowbreak{}vn}.
+  \item \textbf{Bộ nhớ đệm dữ liệu máy chủ} được viết riêng, đóng vai trò như TanStack Query trên web: dữ liệu lưu theo khóa dạng đường dẫn (ví dụ \code{event/\allowbreak{}<id>}), dùng chung giữa các màn hình, tự hỏi lại định kỳ và được làm mới theo nhóm khóa sau mỗi thao tác ghi; khi đăng xuất thì xóa sạch.
+  \item \textbf{Phiên đăng nhập}: token được lưu trong kho bảo mật của điện thoại. Vì mỗi tài khoản chỉ có một phiên hoạt động (Mục~\ref{sec:5.7}), đăng nhập trên ứng dụng sẽ đăng xuất phiên trên trình duyệt và ngược lại; ứng dụng báo lý do ở màn hình đăng nhập.
+  \item \textbf{Đăng nhập Google}: ứng dụng mở trang đăng nhập trong trình duyệt của điện thoại và nhận lại một mã dùng một lần qua liên kết \code{eventpass://\allowbreak{}oauth}. Để đổi mã lấy phiên, ứng dụng phải gửi kèm một chuỗi bí mật chỉ nó giữ (cùng ý tưởng với PKCE), nên ứng dụng khác có chặn được mã cũng không dùng được.
+\end{itemize}
+
+\textbf{Ứng dụng EventPass Soát vé.} Ứng dụng riêng cho nhân viên soát vé; chỉ tài khoản soát vé do quản trị viên cấp mới đăng nhập được. Nhân viên đưa camera vào mã QR trên vé, hoặc nhập mã bằng tay hay dùng máy quét rời; không cần chọn sự kiện vì sự kiện nằm sẵn trong mã QR đã ký. Ứng dụng hiện tên sự kiện, tên chủ vé và số CCCD với cỡ chữ lớn để đối chiếu với giấy tờ, rồi nhân viên bấm “Xác nhận check-in”. Vé đã dùng, vé đã hủy, mã không hợp lệ và lỗi mất mạng được báo bằng màu và nội dung khác nhau. Thẻ Lịch sử liệt kê các vé nhân viên đó đã soát. Camera tự tắt khi chuyển sang thẻ khác. Máy chủ chỉ nhận vé của sự kiện đang diễn ra (từ 12 giờ trước giờ bắt đầu tới khi kết thúc), và ứng dụng cần có mạng để soát vé.
 
 \section{Kiểm thử}\label{sec:4.4}
 
@@ -660,7 +689,7 @@ Kiểm thử chức năng được thực hiện thủ công theo kỹ thuật h
 8 & Soát vé hợp lệ & Hiển thị hợp lệ, vé chuyển USED & Đạt \\ \hline
 9 & Soát lại vé vừa check-in & Cảnh báo vé đã sử dụng kèm thời điểm & Đạt \\ \hline
 10 & Soát QR đã bị sửa nội dung & Báo QR không hợp lệ & Đạt \\ \hline
-11 & Hủy vé chưa sử dụng & Vé CANCELED, ghế trở về trống, có thể mua vé khác &  \\ \hline
+11 & Hủy vé miễn phí chưa sử dụng; với vé có trả tiền, gửi yêu cầu hoàn tiền và quản trị viên duyệt & Vé CANCELED, ghế trở về trống, có thể mua vé khác &  \\ \hline
 12 & Yêu cầu xóa tài khoản rồi đăng nhập lại & Bị từ chối, được đề nghị khôi phục tài khoản qua email &  \\ \hline
 13 & Đăng nhập trên thiết bị thứ hai & Phiên trên thiết bị thứ nhất bị thu hồi ngay &  \\* \hline
 14 & Sai mật khẩu 5 lần liên tiếp & Địa chỉ IP bị chặn đăng nhập 15 phút & Đạt \\* \hline

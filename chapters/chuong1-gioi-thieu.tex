@@ -26,20 +26,20 @@ Hiện nay tại Việt Nam đã có những nền tảng bán vé lớn như Ti
 Cụ thể, đồ án hướng tới các mục tiêu sau:
 
 \begin{itemize}
-  \item \textbf{Về chức năng:} xây dựng một nền tảng trung gian phục vụ bốn nhóm người dùng – khách hàng (tìm kiếm sự kiện, chọn vé/ghế, thanh toán, nhận vé QR, hủy vé), ban tổ chức (tạo sự kiện, dựng sơ đồ ghế, quản lý hạng vé, xem danh sách người mua, theo dõi thống kê bán vé), quản trị viên (duyệt sự kiện, quản lý người dùng và đối tác, danh mục, báo cáo toàn hệ thống) và nhân viên soát vé (quét QR tại cổng).
+  \item \textbf{Về chức năng:} xây dựng một nền tảng trung gian phục vụ bốn nhóm người dùng – khách hàng (tìm kiếm sự kiện, chọn vé/ghế, thanh toán, nhận vé QR, yêu cầu hủy vé và hoàn tiền), ban tổ chức (tạo sự kiện, dựng sơ đồ ghế, quản lý hạng vé, theo dõi thống kê bán vé và doanh thu), quản trị viên (duyệt sự kiện, duyệt yêu cầu hoàn tiền, quản lý người dùng và đối tác, danh mục, báo cáo toàn hệ thống) và nhân viên soát vé (quét QR tại cổng).
   \item \textbf{Về tính đúng đắn:} không bao giờ bán trùng ghế hoặc bán vượt số lượng vé; mỗi khoản thanh toán thành công tạo ra đúng một bộ vé dù thông điệp bị giao lặp; vé điện tử không thể bị làm giả và không thể dùng hai lần.
   \item \textbf{Về khả năng chịu tải và chịu lỗi:} có cơ chế điều tiết khi lưu lượng vượt ngưỡng (phòng chờ ảo, giới hạn tần suất), cô lập lỗi giữa các dịch vụ (bộ ngắt mạch, hàng đợi thư chết) và tự phục hồi khi một thành phần gặp sự cố.
   \item \textbf{Về bảo mật và quyền riêng tư:} dữ liệu cá nhân nhạy cảm (số điện thoại, số CCCD, ngày sinh) được mã hóa khi lưu trữ; người dùng có quyền xóa tài khoản.
   \item \textbf{Về kiến trúc:} áp dụng kiến trúc microservice với cơ sở dữ liệu riêng cho từng dịch vụ và giao tiếp hướng sự kiện, đóng gói bằng Docker để có thể triển khai và mở rộng theo chiều ngang.
 \end{itemize}
 
-\textbf{Phạm vi đề tài.} Hệ thống hỗ trợ đa dạng loại sự kiện – âm nhạc, kịch/sân khấu, thể thao, workshop/hội thảo – với ba chế độ bán vé: vé phổ thông giới hạn số lượng, vé chọn ghế trên sơ đồ, và sự kiện vào cửa tự do. Ứng dụng được xây dựng trên nền tảng web với giao diện thích ứng cho thiết bị di động;
+\textbf{Phạm vi đề tài.} Hệ thống hỗ trợ đa dạng loại sự kiện – âm nhạc, kịch/sân khấu, thể thao, workshop/hội thảo – với ba chế độ bán vé: vé phổ thông giới hạn số lượng, vé chọn ghế trên sơ đồ, và sự kiện vào cửa tự do. Hệ thống có giao diện web thích ứng với điện thoại, kèm hai ứng dụng Android: một ứng dụng cho người mua vé và ban tổ chức, một ứng dụng cho nhân viên soát vé. Hai ứng dụng này dùng chung máy chủ và dữ liệu với trang web.
 
 \section{Định hướng giải pháp}\label{sec:1.3}
 
 Để giải quyết các yêu cầu trên, đồ án lựa chọn các định hướng công nghệ và giải pháp như sau.
 
-\textbf{Nền tảng web và giao diện.} Khách mua vé chủ yếu dùng điện thoại, ban tổ chức và quản trị viên chủ yếu dùng máy tính, còn nhân viên soát vé dùng điện thoại có camera tại cổng. Nền tảng web đáp ứng được cả ba mà không cần cài đặt. Giao diện được xây dựng bằng React \cite{r3} và Vite \cite{r4}, dùng TanStack Query \cite{r5} để quản lý dữ liệu từ máy chủ và Tailwind CSS \cite{r6} để dựng giao diện. Cùng một mã nguồn được đóng gói thành bốn trang độc lập (khách hàng, ban tổ chức, quản trị, soát vé), mỗi trang chạy trên một nguồn riêng nên phiên đăng nhập của các vai trò hoàn toàn tách biệt.
+\textbf{Nền tảng web và giao diện.} Khách mua vé chủ yếu dùng điện thoại, ban tổ chức và quản trị viên chủ yếu dùng máy tính, còn nhân viên soát vé dùng điện thoại có camera tại cổng. Nền tảng web đáp ứng được cả ba mà không cần cài đặt. Giao diện được xây dựng bằng React \cite{r3} và Vite \cite{r4}, dùng TanStack Query \cite{r5} để quản lý dữ liệu từ máy chủ và Tailwind CSS \cite{r6} để dựng giao diện. Cùng một mã nguồn được đóng gói thành bốn trang độc lập (khách hàng, ban tổ chức, quản trị, soát vé), mỗi trang chạy trên một nguồn riêng nên phiên đăng nhập của các vai trò hoàn toàn tách biệt. Bên cạnh trang web, đồ án làm thêm hai ứng dụng Android bằng Flutter \cite{r40}: ứng dụng EventPass cho người mua và ban tổ chức, và ứng dụng EventPass Soát vé cho nhân viên tại cổng. Hai ứng dụng gọi cùng bộ API với trang web nên không cần máy chủ riêng.
 
 \textbf{Kiến trúc microservice với NestJS.} Hệ thống phía máy chủ được chia thành sáu dịch vụ nghiệp vụ – người dùng, sự kiện, đặt vé, thanh toán, vé điện tử và thông báo – cùng một API Gateway là điểm vào duy nhất và là ranh giới tin cậy duy nhất của hệ thống. Tất cả được viết bằng TypeScript trên framework NestJS \cite{r7}, giúp dùng chung một ngôn ngữ với giao diện và tận dụng cơ chế module, tiêm phụ thuộc (dependency injection) có sẵn. Mỗi dịch vụ sở hữu một cơ sở dữ liệu PostgreSQL \cite{r8} riêng, truy cập qua Prisma ORM \cite{r9}.
 

@@ -71,10 +71,10 @@ Hệ thống có bốn tác nhân là con người và ba tác nhân là hệ th
 \hline
 \textbf{Tác nhân} & \textbf{Vai trò} \\ \hline
 \endhead
-Khách hàng (Customer) & Tìm kiếm sự kiện, mua vé, thanh toán, nhận và quản lý vé điện tử, hủy vé, theo dõi nghệ sĩ, đăng ký hội viên, yêu cầu xóa tài khoản \\ \hline
-Ban tổ chức (Organizer) & Đối tác của nền tảng, tự đăng ký hoặc được quản trị viên mời. Tạo và quản lý sự kiện, suất diễn, hạng vé, sơ đồ ghế; quản lý trang nghệ sĩ; xem danh sách người mua; theo dõi thống kê bán vé \\ \hline
-Quản trị viên (Admin) & Duyệt hoặc từ chối sự kiện; hủy hoặc dời sự kiện; quản lý người dùng, đối tác, danh mục, nghệ sĩ; xem báo cáo doanh thu toàn hệ thống \\ \hline
-Nhân viên soát vé (Checker) & Quét mã QR trên vé tại cổng sự kiện để xác thực và cho khách vào \\ \hline
+Khách hàng (Customer) & Tìm kiếm sự kiện, mua vé, thanh toán, nhận và quản lý vé điện tử, yêu cầu hủy vé và hoàn tiền, theo dõi nghệ sĩ, đăng ký hội viên, yêu cầu xóa tài khoản \\ \hline
+Ban tổ chức (Organizer) & Đối tác của nền tảng, tự đăng ký hoặc được quản trị viên mời. Tạo và quản lý sự kiện, suất diễn, hạng vé, sơ đồ ghế; quản lý trang nghệ sĩ; theo dõi thống kê bán vé và doanh thu \\ \hline
+Quản trị viên (Admin) & Duyệt hoặc từ chối sự kiện; hủy hoặc dời sự kiện; duyệt yêu cầu hoàn tiền; quản lý người dùng, đối tác, danh mục, nghệ sĩ; xem danh sách vé đã mua của từng sự kiện; xem báo cáo doanh thu toàn hệ thống \\ \hline
+Nhân viên soát vé (Checker) & Quét mã QR trên vé tại cổng sự kiện để xác thực và cho khách vào, bằng ứng dụng soát vé trên điện thoại hoặc trang soát vé \\ \hline
 Cổng thanh toán & Hệ thống bên thứ ba xử lý giao dịch và báo kết quả về hệ thống: SePay (chuyển khoản ngân hàng qua mã VietQR) và PayPal \\ \hline
 Dịch vụ xác thực Google & Cho phép đăng nhập bằng tài khoản Google, thông qua Supabase Auth \\* \hline
 Dịch vụ email & Gửi email xác nhận đăng ký, vé điện tử, nhắc lịch, đặt lại mật khẩu, thông báo xóa và khôi phục tài khoản \\* \hline
@@ -102,7 +102,7 @@ Tài khoản ban tổ chức có hai nguồn: người dùng tự đăng ký v�
 \caption{Biểu đồ use case phân rã Đặt vé \& thanh toán}\label{fig:2.2}
 \end{figure}
 
-Use case “Đặt vé \& thanh toán” là use case cốt lõi của hệ thống. Khách hàng chọn một suất diễn, sau đó chọn số lượng vé theo hạng (với sự kiện vé phổ thông) hoặc chọn từng ghế trên sơ đồ (với sự kiện có sơ đồ ghế). Hệ thống yêu cầu khách đã khai báo số căn cước công dân trước khi giữ vé, vì số CCCD sẽ được in vào mã QR của vé. Nếu sự kiện đang bật phòng chờ, khách phải đăng nhập, xếp hàng và tới lượt mới được chọn vé. Sau khi giữ vé thành công, khách có 10 phút để chọn phương thức thanh toán và hoàn tất thanh toán.
+Use case “Đặt vé \& thanh toán” là use case cốt lõi của hệ thống. Khách hàng chọn một suất diễn, sau đó chọn số lượng vé theo hạng (với sự kiện vé phổ thông) hoặc chọn từng ghế trên sơ đồ (với sự kiện có sơ đồ ghế). Hệ thống yêu cầu khách đã khai báo số căn cước công dân trước khi giữ vé, vì số CCCD sẽ được in vào mã QR của vé. Nếu sự kiện bán qua phòng chờ, khách vẫn xem và chọn vé như bình thường; khi bấm “Mua vé”, khách được giữ vé ngay nếu không có ai đang chờ, còn nếu có người chờ thì khách xếp hàng và vé đã chọn được giữ khi tới lượt. Sau khi giữ vé thành công, khách có 10 phút để chọn phương thức thanh toán và hoàn tất thanh toán.
 
 \subsection{Biểu đồ use case phân rã “Quản lý vé của tôi”}\label{sec:2.2.4}
 
@@ -112,7 +112,7 @@ Use case “Đặt vé \& thanh toán” là use case cốt lõi của hệ th�
 \caption{Biểu đồ use case phân rã Quản lý vé của tôi}\label{fig:2.3}
 \end{figure}
 
-Sau khi vé được phát hành, khách hàng có thể xem vé và mã QR trong mục “Vé của tôi”. Khách có thể tự hủy một vé chưa sử dụng; vé bị hủy không được hoàn tiền, ghế hoặc suất vé được trả lại để bán cho người khác, và vé đã hủy không còn tính vào giới hạn số vé mỗi tài khoản. Vé không thể chuyển nhượng hay bán lại cho người khác: chức năng chợ bán lại vé từng được xây dựng nhưng đã được loại bỏ để vé luôn gắn với đúng người mua.
+Sau khi vé được phát hành, khách hàng có thể xem vé và mã QR trong mục “Vé của tôi”. Vé miễn phí được khách tự hủy ngay. Vé có trả tiền thì khách gửi yêu cầu hủy vé và hoàn tiền, chậm nhất 3 ngày trước suất diễn, kèm lý do và tài khoản ngân hàng nhận tiền; trong lúc chờ duyệt vé vẫn dùng được và khách có thể rút lại yêu cầu. Quản trị viên chuyển khoản toàn bộ số tiền khách đã trả rồi bấm duyệt, lúc đó vé mới bị hủy; nếu từ chối thì vé giữ nguyên. Vé đã hủy trả ghế hoặc suất vé lại để bán cho người khác và không còn tính vào giới hạn số vé mỗi tài khoản. Vé không thể chuyển nhượng hay bán lại cho người khác: chức năng chợ bán lại vé từng được xây dựng nhưng đã được loại bỏ để vé luôn gắn với đúng người mua.
 
 \subsection{Biểu đồ use case phân rã “Quản lý sự kiện \& sơ đồ ghế”}\label{sec:2.2.5}
 
@@ -192,7 +192,7 @@ Mục~\ref{sec:2.2} đã trình bày toàn bộ các nhóm chức năng của h�
 9. Hệ thống gửi email xác nhận kèm vé điện tử và thông báo trong ứng dụng. \\ \hline
 \textbf{Luồng thay thế} & 4a. Một trong các ghế đã bị người khác giữ: hệ thống không giữ ghế nào, báo các ghế không còn trống, yêu cầu chọn lại.\newline
 4b. Vượt giới hạn số vé mỗi tài khoản: hệ thống từ chối và báo số vé còn được mua.\newline
-4c. Sự kiện đang bật phòng chờ mà khách chưa tới lượt: hệ thống chuyển khách tới phòng chờ.\newline
+4c. Sự kiện bán qua phòng chờ và đang có người chờ: hệ thống đưa khách vào hàng; tới lượt, khách bấm “Tiếp tục mua vé” để giữ đúng các vé đã chọn.\newline
 4d. Khách chưa khai báo CCCD: hệ thống yêu cầu cập nhật hồ sơ trước.\newline
 7a. Hết 10 phút chưa thanh toán, hoặc thanh toán thất bại: hệ thống hủy đơn giữ chỗ và nhả ghế; trang thanh toán báo “Hết thời gian đặt vé”. \\* \hline
 \textbf{Hậu điều kiện} & Đơn hàng ở trạng thái \code{TICKET\_\allowbreak{}ISSUED}; mỗi vé/ghế có đúng một vé điện tử; khách nhận được email vé \\* \hline
@@ -218,7 +218,7 @@ Hình~\ref{fig:2.9} là biểu đồ trình tự hệ thống (SSD) của use ca
 \hline
 \textbf{Mã use case} & \textbf{UC-02} \\* \hline
 \textbf{Tác nhân} & Nhân viên soát vé \\* \hline
-\textbf{Tiền điều kiện} & Nhân viên đã đăng nhập trang soát vé; khách xuất trình vé QR \\ \hline
+\textbf{Tiền điều kiện} & Nhân viên đã đăng nhập ứng dụng soát vé hoặc trang soát vé; khách xuất trình vé QR \\ \hline
 \textbf{Luồng sự kiện chính} & 1. Nhân viên mở màn hình quét bằng camera (không cần chọn sự kiện trước).\newline
 2. Nhân viên quét mã QR trên vé của khách.\newline
 3. Hệ thống kiểm tra chữ ký số của mã QR và đọc sự kiện ghi trong mã; sự kiện phải đang mở cổng (từ 12 giờ trước giờ bắt đầu cho tới khi kết thúc).\newline
@@ -280,14 +280,18 @@ Hình~\ref{fig:2.11} thể hiện trình tự trao đổi giữa ban tổ chức
 \hline
 \textbf{Mã use case} & \textbf{UC-04} \\* \hline
 \textbf{Tác nhân} & Khách hàng (chủ vé) \\* \hline
-\textbf{Tiền điều kiện} & Vé đã phát hành và chưa check-in \\ \hline
-\textbf{Luồng sự kiện chính} & 1. Khách mở đơn hàng, chọn vé cần hủy, bấm “Hủy vé”.\newline
-2. Hệ thống hiển thị cảnh báo vé bị hủy sẽ không được hoàn tiền; khách xác nhận.\newline
-3. Hệ thống vô hiệu vé (mã QR cũ hết hiệu lực).\newline
-4. Hệ thống nhả ghế hoặc trả lại suất vé phổ thông để bán cho người khác.\newline
-5. Vé đã hủy không còn tính vào giới hạn số vé mỗi tài khoản của sự kiện. \\ \hline
-\textbf{Luồng thay thế} & 1a. Vé đã check-in: không cho hủy. \\* \hline
-\textbf{Hậu điều kiện} & Vé ở trạng thái \code{CANCELED}; đơn hàng giữ nguyên trạng thái và số tiền \\* \hline
+\textbf{Tiền điều kiện} & Vé đã phát hành, chưa check-in; với vé có trả tiền, còn ít nhất 3 ngày trước suất diễn \\ \hline
+\textbf{Luồng sự kiện chính} & 1. Khách mở đơn hàng, chọn vé cần hủy, bấm “Yêu cầu hủy vé”.\newline
+2. Hệ thống hiển thị số tiền sẽ được hoàn (bằng giá khách đã trả cho vé) và hạn chót gửi yêu cầu.\newline
+3. Khách chọn lý do, nhập ngân hàng, số tài khoản, tên chủ tài khoản rồi gửi.\newline
+4. Hệ thống ghi yêu cầu ở trạng thái chờ duyệt; vé vẫn dùng được.\newline
+5. Quản trị viên chuyển khoản cho khách rồi bấm duyệt.\newline
+6. Hệ thống hủy vé (mã QR cũ hết hiệu lực), trả ghế hoặc suất vé để bán lại và gửi email báo đã hoàn tiền. \\ \hline
+\textbf{Luồng thay thế} & 1a. Vé miễn phí: khách xác nhận, hệ thống hủy vé ngay, không qua quản trị viên.\newline
+1b. Vé đã check-in hoặc đã quá hạn: không cho hủy.\newline
+4a. Khách rút lại yêu cầu khi chưa được duyệt: vé giữ nguyên.\newline
+5a. Quản trị viên từ chối kèm lý do: vé giữ nguyên, khách nhận email báo từ chối. \\* \hline
+\textbf{Hậu điều kiện} & Vé ở trạng thái \code{CANCELED}, yêu cầu hoàn tiền ở trạng thái đã duyệt; vé đã hủy không còn tính vào giới hạn số vé mỗi tài khoản \\* \hline
 \end{longtable}}
 
 \begin{figure}[H]
@@ -355,7 +359,7 @@ Mọi thao tác quan trọng (tạo đơn, thanh toán, phát hành vé, check-i
 
 \subsection{Tính dễ dùng}\label{sec:2.4.6}
 
-Giao diện thích ứng với điện thoại di động vì phần lớn người mua vé dùng điện thoại. Trang dành cho người mua vé hỗ trợ năm ngôn ngữ (tiếng Việt mặc định, tiếng Anh, tiếng Trung, tiếng Nhật, tiếng Hàn) để phục vụ khách nước ngoài; các trang quản trị, ban tổ chức và soát vé dùng tiếng Việt. Trang thanh toán hiển thị rõ đồng hồ đếm ngược thời gian giữ vé.
+Giao diện thích ứng với điện thoại di động vì phần lớn người mua vé dùng điện thoại; ngoài trang web còn có ứng dụng Android cho người mua, ban tổ chức và nhân viên soát vé. Trang dành cho người mua vé hỗ trợ năm ngôn ngữ (tiếng Việt mặc định, tiếng Anh, tiếng Trung, tiếng Nhật, tiếng Hàn) để phục vụ khách nước ngoài; các trang quản trị, ban tổ chức và soát vé dùng tiếng Việt. Trang thanh toán hiển thị rõ đồng hồ đếm ngược thời gian giữ vé.
 
 \subsection{Khả năng mở rộng và bảo trì}\label{sec:2.4.7}
 

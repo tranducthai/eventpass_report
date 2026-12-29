@@ -83,6 +83,12 @@ Cloudflare Tunnel \cite{r29} công khai hệ thống ra Internet mà không cầ
 
 GitHub Actions chạy quy trình tích hợp liên tục: cài đặt phụ thuộc, build thư viện dùng chung, build và chạy kiểm thử cho từng dịch vụ, kiểm tra bản dịch giao diện. Khi nhánh chính vượt qua kiểm thử, một quy trình khác build image Docker, đẩy lên GitHub Container Registry và kết nối tới máy chủ qua mạng riêng Tailscale \cite{r30} để triển khai. k6 \cite{r31} được dùng để viết các kịch bản kiểm thử tải mô phỏng đợt mở bán vé.
 
+\section{Flutter cho ứng dụng Android}\label{sec:3.flutter}
+
+Flutter \cite{r40} là bộ công cụ làm giao diện đa nền tảng của Google, lập trình bằng ngôn ngữ Dart \cite{r41}. Flutter tự vẽ toàn bộ giao diện bằng engine riêng thay vì dùng thành phần giao diện của hệ điều hành, nên cùng một mã nguồn chạy được trên Android và iOS với giao diện giống nhau. Đồ án dùng Flutter để làm hai ứng dụng Android: ứng dụng EventPass cho người mua vé và ban tổ chức, và ứng dụng EventPass Soát vé cho nhân viên tại cổng.
+
+Lý do chọn Flutter: (1) một mã nguồn dùng được cho cả Android và iOS, hiện đồ án mới phát hành bản Android; (2) ứng dụng gọi đúng bộ API REST mà trang web đang dùng, nên phía máy chủ gần như không phải sửa, chỉ thêm hai điểm cuối cho đăng nhập Google trên ứng dụng; (3) có sẵn các thư viện cần thiết: \code{go\_router} để điều hướng, \code{socket\_io\_client} để nhận trạng thái ghế và thông báo theo thời gian thực, \code{flutter\_secure\_storage} để lưu token trong kho bảo mật của điện thoại, \code{qr\_flutter} để hiển thị mã QR vé, \code{webview\_flutter} cho trang thanh toán PayPal và trình soạn thảo mô tả sự kiện, \code{flutter\_web\_auth\_2} cho đăng nhập Google, và \code{mobile\_scanner} để quét mã QR bằng camera trong ứng dụng soát vé.
+
 \section{Tổng hợp công nghệ}\label{sec:3.11}
 
 {\small
@@ -94,7 +100,7 @@ GitHub Actions chạy quy trình tích hợp liên tục: cài đặt phụ thu�
 \hline
 \textbf{Thành phần} & \textbf{Công nghệ} & \textbf{Vai trò} \\ \hline
 \endhead
-Ngôn ngữ & TypeScript 5 & Toàn bộ phía máy chủ và giao diện \\ \hline
+Ngôn ngữ & TypeScript 5, Dart 3 & Phía máy chủ và giao diện web; ứng dụng Android \\ \hline
 Framework máy chủ & NestJS 11 (Node.js 20) & Sáu dịch vụ nghiệp vụ \\ \hline
 API Gateway & Express + http-\allowbreak{}proxy-\allowbreak{}middleware & Xác thực, định tuyến, giới hạn tần suất \\ \hline
 Cơ sở dữ liệu & PostgreSQL 16, Prisma 6 & Một cơ sở dữ liệu cho mỗi dịch vụ \\ \hline
@@ -102,6 +108,7 @@ Bộ nhớ trong & Redis (ioredis) & Giữ ghế, phòng chờ, phiên, bộ đ�
 Môi giới thông điệp & RabbitMQ (amqplib) & Saga hướng sự kiện \\ \hline
 Thời gian thực & Socket.IO 4 & Sơ đồ ghế, thông báo trong ứng dụng \\ \hline
 Giao diện & React 18, Vite 6, TanStack Query 5, Tailwind CSS 3 & Bốn trang theo vai trò \\ \hline
+Ứng dụng di động & Flutter 3.38 & Ứng dụng người mua và ban tổ chức; ứng dụng soát vé \\ \hline
 Thanh toán & SePay, PayPal (VNPay, MoMo, mock có sẵn) & Lớp trừu tượng cổng thanh toán \\ \hline
 Email & Nodemailer (Mailpit / Brevo) & Gửi vé, xác nhận đăng ký, nhắc lịch \\ \hline
 Xác thực & JWT, bcrypt, Supabase Auth (Google) & Đăng nhập, phiên \\ \hline
