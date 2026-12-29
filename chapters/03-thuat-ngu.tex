@@ -11,48 +11,29 @@
 \hline
 \textbf{Thuật ngữ} & \textbf{Ý nghĩa} \\ \hline
 \endhead
-AES-GCM & Chuẩn mã hóa nâng cao, chế độ Galois/\allowbreak{}Counter (Advanced Encryption Standard – Galois/\allowbreak{}Counter Mode) \\ \hline
-AMQP & Giao thức hàng đợi thông điệp nâng cao (Advanced Message Queuing Protocol) \\ \hline
-API & Giao diện lập trình ứng dụng (Application Programming Interface) \\ \hline
-At-\allowbreak{}least-\allowbreak{}once & Cam kết giao thông điệp “ít nhất một lần”: thông điệp không bị mất nhưng có thể bị giao lặp lại \\ \hline
-BTC & Ban tổ chức sự kiện \\ \hline
-CCCD & Căn cước công dân \\ \hline
-CDN & Mạng phân phối nội dung (Content Delivery Network) \\ \hline
-Choreography saga & Saga kiểu biên đạo: mỗi dịch vụ tự lắng nghe sự kiện và quyết định bước tiếp theo, không có bộ điều phối trung tâm \\ \hline
-CI/CD & Tích hợp liên tục / Chuyển giao liên tục (Continuous Integration / Continuous Delivery) \\ \hline
-Circuit breaker & Bộ ngắt mạch: tạm dừng gọi tới một dịch vụ đang lỗi để trả lỗi nhanh thay vì treo chờ \\ \hline
-CRUD & Tạo, đọc, cập nhật, xóa (Create, Read, Update, Delete) \\ \hline
-DLQ & Hàng đợi thư chết (Dead-Letter Queue) \\ \hline
-DTO & Đối tượng truyền dữ liệu (Data Transfer Object) \\ \hline
-ERD & Sơ đồ thực thể – liên kết (Entity Relationship Diagram) \\ \hline
-Flash sale & Đợt mở bán ngắn, lưu lượng truy cập tăng đột biến \\ \hline
-GA & Vé phổ thông, không chọn ghế (General Admission) \\ \hline
-GHCR & Kho image Docker của GitHub (GitHub Container Registry) \\ \hline
-HKDF & Hàm dẫn xuất khóa dựa trên HMAC (HMAC-based Key Derivation Function) \\ \hline
-HMAC & Mã xác thực thông điệp dựa trên băm (Hash-based Message Authentication Code) \\ \hline
-Hold & Giữ chỗ: tạm khóa một ghế hoặc suất vé cho một đơn hàng trong thời gian chờ thanh toán \\ \hline
-HTTP & Giao thức truyền siêu văn bản (HyperText Transfer Protocol) \\ \hline
-Idempotent & Lũy đẳng: thực hiện nhiều lần cho kết quả như thực hiện một lần \\ \hline
-IPN & Thông báo kết quả thanh toán tức thời (Instant Payment Notification) \\ \hline
-JWT & Chuỗi mã thông báo định dạng JSON (JSON Web Token) \\ \hline
-OAuth & Giao thức ủy quyền mở (Open Authorization), dùng cho đăng nhập bằng Google \\ \hline
-ORM & Ánh xạ đối tượng – quan hệ (Object-\allowbreak{}Relational Mapping) \\ \hline
-Overselling & Bán trùng: bán vượt số vé thực có, hoặc bán một ghế cho hai người \\ \hline
-PII & Dữ liệu định danh cá nhân (Personally Identifiable Information) \\ \hline
-QR & Mã phản hồi nhanh (Quick Response code) \\ \hline
-REST & Kiến trúc truyền trạng thái đại diện (Representational State Transfer) \\ \hline
-Seat map & Sơ đồ ghế: bản đồ khán phòng chia khu vực, hàng, ghế, mỗi khu vực có giá riêng \\ \hline
-Showtime & Suất diễn: một lần tổ chức của sự kiện \\ \hline
-SPA & Ứng dụng web một trang (Single-Page Application) \\ \hline
-SQL & Ngôn ngữ truy vấn có cấu trúc (Structured Query Language) \\ \hline
-TF-IDF & Tần suất từ – tần suất nghịch đảo văn bản (Term Frequency – Inverse Document Frequency) \\ \hline
-TTL & Thời gian sống, tự hết hạn (Time To Live) \\ \hline
-UC & Ca sử dụng (Use Case) \\ \hline
-UI/UX & Giao diện / Trải nghiệm người dùng (User Interface / User Experience) \\ \hline
-UUID & Định danh duy nhất toàn cục (Universally Unique Identifier) \\ \hline
-Waiting room & Phòng chờ ảo: hàng đợi điều tiết số người được vào trang mua vé cùng lúc \\ \hline
-Webhook & Lời gọi HTTP do hệ thống bên ngoài chủ động gửi tới để báo một sự kiện \\* \hline
-ĐATN & Đồ án tốt nghiệp \\* \hline
+AES-GCM & Cách mã hóa dữ liệu bằng một khóa bí mật. Hệ thống dùng nó để mã hóa số điện thoại, số CCCD và ngày sinh trước khi lưu, nên ai lấy được cơ sở dữ liệu cũng không đọc được. Phần GCM còn giúp phát hiện dữ liệu đã mã hóa bị sửa \\ \hline
+AMQP & Bộ quy tắc trao đổi mà RabbitMQ dùng để các dịch vụ gửi và nhận thông điệp cho nhau \\ \hline
+At-\allowbreak{}least-\allowbreak{}once & “Giao ít nhất một lần”: RabbitMQ không làm mất thông điệp nhưng đôi khi gửi một thông điệp hai lần, nên bên nhận phải tự bỏ qua bản trùng \\ \hline
+Circuit breaker & Bộ ngắt mạch: khi một dịch vụ khác liên tục lỗi, hệ thống tạm ngừng gọi sang đó và báo lỗi ngay cho người dùng thay vì để họ chờ mãi \\ \hline
+DLQ & Hàng đợi thư chết: nơi chứa riêng các thông điệp xử lý bị lỗi, để chúng không chặn thông điệp khác và để người vận hành xem lại sau \\ \hline
+DTO & Lớp mô tả dữ liệu mà một API nhận vào, dùng để kiểm tra dữ liệu gửi lên có đúng định dạng hay không \\ \hline
+Ed25519 & Thuật toán chữ ký số. Hệ thống dùng khóa bí mật để ký vào nội dung mã QR của vé; ai có khóa công khai cũng kiểm tra được vé có bị làm giả hay sửa không, nhưng không tự tạo ra vé được \\ \hline
+GHCR & Kho lưu image Docker trên GitHub; máy chủ tải image từ đây về để chạy hệ thống \\ \hline
+HKDF & Cách sinh nhiều khóa con từ một khóa gốc, để mỗi loại dữ liệu (số điện thoại, số CCCD…) được mã hóa bằng một khóa riêng \\ \hline
+HMAC & Cách tạo “dấu vân tay” của một chuỗi bằng khóa bí mật. Hệ thống lưu dấu vân tay của số điện thoại để vẫn tìm kiếm và kiểm tra trùng được mà không lưu số điện thoại ở dạng đọc được \\ \hline
+Hold & Giữ chỗ: ghế hoặc vé được khóa tạm cho một đơn hàng trong 10 phút chờ thanh toán; hết giờ thì tự trả lại để người khác mua \\ \hline
+IPN & Tin cổng thanh toán tự gửi về hệ thống để báo khách đã trả tiền thành công hay thất bại \\ \hline
+JWT & Chuỗi ký tự hệ thống cấp sau khi đăng nhập; ứng dụng gửi kèm chuỗi này ở mỗi yêu cầu để chứng minh người dùng là ai \\ \hline
+Lua script & Đoạn lệnh nhỏ chạy bên trong Redis. Redis chạy xong trọn một script rồi mới làm việc khác, nhờ đó hai người bấm cùng một ghế cùng lúc thì chỉ một người giữ được \\ \hline
+OAuth & Cách đăng nhập bằng tài khoản của bên khác (ở đây là Google) mà không phải đưa mật khẩu Google cho hệ thống \\ \hline
+ORM & Thư viện cho phép đọc, ghi cơ sở dữ liệu bằng code TypeScript thay vì tự viết câu lệnh SQL; đồ án dùng Prisma \\ \hline
+Overselling & Bán trùng: bán nhiều vé hơn số vé thực có, hoặc bán một ghế cho hai người \\ \hline
+PII & Thông tin dùng được để nhận ra một người cụ thể, như số điện thoại, số CCCD, ngày sinh \\ \hline
+PKCE & Cách bảo vệ đăng nhập Google trên ứng dụng điện thoại: ứng dụng giữ một chuỗi bí mật riêng, nên ứng dụng khác có chặn được mã đăng nhập cũng không dùng được \\ \hline
+Saga & Cách chia một giao dịch đi qua nhiều dịch vụ (thanh toán → đơn hàng → phát hành vé) thành các bước nhỏ; mỗi dịch vụ làm xong phần mình thì báo cho dịch vụ sau. Kiểu “biên đạo” (choreography) nghĩa là không có dịch vụ nào đứng giữa điều khiển \\ \hline
+Showtime & Suất diễn: một lần diễn của sự kiện; một sự kiện có thể có nhiều suất \\ \hline
+TF-IDF & Cách chấm điểm mức quan trọng của từng từ trong đoạn mô tả, dùng để tìm các sự kiện có mô tả giống nhau khi gợi ý \\ \hline
+TTL & Thời gian tồn tại của một dữ liệu trong Redis; hết thời gian thì dữ liệu tự xóa (ví dụ ghế được giữ 10 phút) \\* \hline
 \end{longtable}}
 
 \end{document}
