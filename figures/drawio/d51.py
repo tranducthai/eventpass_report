@@ -3,7 +3,7 @@ d = Diagram("Hình 5.1", 1140, 720)
 M = MONO
 d.v("grp", "event-service + Redis", GROUP, 20, 170, 720, 530)
 d.v("buyer", "Người mua<br>(đã đăng nhập)", ACTOR + "verticalLabelPosition=middle;labelPosition=right;align=left;spacingLeft=6;", 142, 40, 36, 70)
-d.v("cond", "<b>Khi nào sự kiện đi qua phòng chờ</b> (một trong ba):<br>– ban tổ chức bật “nhu cầu cao”;<br>– tổng số vé &gt; 10.000;<br>– &gt; 120 yêu cầu/giây (bật 300 s,<br>&nbsp;&nbsp;gia hạn nếu còn đông).", NOTE, 700, 20, 420, 130)
+d.v("cond", "<b>Khi nào sự kiện đi qua phòng chờ:</b><br>sự kiện có tổng số vé &gt; 10.000<br>(sự kiện nhỏ hơn bán vé trực tiếp).", NOTE, 700, 40, 420, 90)
 d.v("api", "<b>API phòng chờ</b><br>" + M % "join / status / leave", BOX, 50, 250, 220, 64)
 d.v("q", M % "waiting-room:queue:&lt;eventId&gt;" + "<br>ZSET: userId → thời điểm vào", DB, 360, 235, 330, 96)
 d.v("w", "<b>Release worker</b> (mỗi 2 giây)<br>chỉ một bản sao chạy: " + M % "SET NX PX 1500", BOX, 360, 400, 330, 64)

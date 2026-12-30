@@ -151,7 +151,7 @@ Bộ kiểm thử \code{qr-{}\allowbreak{}signer.\allowbreak{}service.\allowbrea
 
 \subsection{Vấn đề}\label{sec:5.4.1}
 
-Như đã phân tích ở Chương~\ref{chap:2}, khi mở bán một sự kiện “hot”, lượng người đến trong vài chục giây đầu có thể vượt xa khả năng xử lý của dịch vụ đặt vé và cơ sở dữ liệu. Mở rộng thêm bản sao không giải quyết được hoàn toàn vì giới hạn thật nằm ở tốc độ ghi của cơ sở dữ liệu và tranh chấp trên các khóa giữ ghế. Nếu để tất cả cùng vào, hệ thống chậm dần tới mức hết thời gian chờ hàng loạt – khách bị lỗi ngẫu nhiên, ai may mắn thì mua được, không còn công bằng. Một vấn đề khác: nếu phòng chờ chỉ bật khi ban tổ chức chủ động đánh dấu sự kiện là “nhu cầu cao”, thì những sự kiện bất ngờ “cháy vé” sẽ không được bảo vệ.
+Như đã phân tích ở Chương~\ref{chap:2}, khi mở bán một sự kiện “hot”, lượng người đến trong vài chục giây đầu có thể vượt xa khả năng xử lý của dịch vụ đặt vé và cơ sở dữ liệu. Mở rộng thêm bản sao không giải quyết được hoàn toàn vì giới hạn thật nằm ở tốc độ ghi của cơ sở dữ liệu và tranh chấp trên các khóa giữ ghế. Nếu để tất cả cùng vào, hệ thống chậm dần tới mức hết thời gian chờ hàng loạt – khách bị lỗi ngẫu nhiên, ai may mắn thì mua được, không còn công bằng.
 
 \subsection{Giải pháp}\label{sec:5.4.2}
 
@@ -163,7 +163,7 @@ Phiên bản đầu tiên của phòng chờ cho vào theo lô cố định (250
 \caption{Kiến trúc phòng chờ ảo trên Redis}\label{fig:5.1}
 \end{figure}
 
-\textbf{Khi nào sự kiện đi qua phòng chờ.} Có ba điều kiện, chỉ cần một điều kiện đúng: ban tổ chức bật chế độ “nhu cầu cao”; sự kiện có tổng số vé vượt ngưỡng (mặc định 10.000 vé); hoặc sự kiện đột ngột nhận quá nhiều yêu cầu. Với điều kiện cuối, mỗi yêu cầu vào trang sự kiện, sơ đồ ghế và mỗi lần giữ vé được đếm vào một bộ đếm theo giây trên Redis; khi vượt ngưỡng (mặc định 120 yêu cầu/giây), sự kiện bị chuyển sang chế độ phòng chờ trong 300 giây, được gia hạn nếu đám đông còn tiếp tục đến và tự tắt khi tải giảm. Nhờ vậy những sự kiện bất ngờ “cháy vé” cũng được bảo vệ.
+\textbf{Khi nào sự kiện đi qua phòng chờ.} Phòng chờ chỉ áp dụng cho sự kiện lớn: sự kiện có tổng số vé trên 10.000 (ngưỡng này cấu hình được) tự động bán vé qua phòng chờ, ban tổ chức không cần bật gì thêm. Sự kiện nhỏ hơn bán vé trực tiếp như bình thường, vì lượng người tranh mua không đủ lớn để gây quá tải.
 
 \textbf{Chỉ xếp hàng khi bấm “Mua vé”, mỗi tài khoản một chỗ.} Trang sự kiện, danh sách vé và sơ đồ ghế vẫn mở cho mọi người, khách chọn vé như bình thường. Khi khách đã đăng nhập bấm “Mua vé”, hệ thống mới cho khách vào phòng chờ. Nếu đã mở bán, không có ai đang chờ và còn chỗ, một Lua script kiểm tra và lấy chỗ trong cùng một lệnh, khách được giữ vé ngay; hai người cùng bấm không thể cùng lấy chỗ cuối và không ai chen được lên trước người đã đứng trong hàng. Ngược lại, khách xếp hàng; tới lượt, khách bấm “Tiếp tục mua vé” và các vé đã chọn được giữ cho khách. Về kỹ thuật, phòng chờ mở trước giờ mở bán 120 phút nhưng không cho ai vào trước giờ mở bán. Hàng đợi là một sorted set có khóa là \textbf{mã người dùng} và điểm số là thời điểm vào hàng; lệnh \code{ZADD NX} đảm bảo tải lại trang không làm mất chỗ hay chen lên trước. Vì mỗi tài khoản chỉ có một phiên đăng nhập hoạt động (Mục~\ref{sec:5.7}), mỗi người chỉ có đúng một chỗ. Vị trí trong hàng được hiển thị ngay cùng đồng hồ đếm ngược tới giờ mở bán.
 
